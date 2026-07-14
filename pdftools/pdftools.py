@@ -121,9 +121,11 @@ def pdf_copy(input: str, output: str, pages: list[int], force=False):
     if os.path.isfile(output) and not force and not overwrite_dlg(output):
         return
 
+    # Read the input and build the output in memory before opening
+    # (truncating) the output file, so a bad page argument does not
+    # destroy an existing output.
     with open(input, "rb") as inputfile:
         reader = PdfReader(inputfile)
-        outputfile = open(output, "wb")
         writer = PdfWriter()
         if pages is None:
             pages = range(len(reader.pages))
@@ -132,8 +134,8 @@ def pdf_copy(input: str, output: str, pages: list[int], force=False):
         for pagenr in sorted(pages):
             page = reader.pages[pagenr]
             writer.add_page(page)
-        writer.write(outputfile)
-        outputfile.close()
+        with open(output, "wb") as outputfile:
+            writer.write(outputfile)
 
 
 def pdf_split(

@@ -64,7 +64,7 @@ def main():
         dest="pages",
         type=str,
         nargs="+",
-        default=1,
+        default=None,
         help="list of pages to copy in the new file. "
         "Examples: \n"
         '"5 8 10": Pages 5, 8, 10; '
