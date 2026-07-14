@@ -3,6 +3,17 @@ import argparse
 import re
 from . import __version__
 
+# Options that take a variable number of values (e.g. --pages, --sequence)
+# greedily consume any following positional arguments. When such an option is
+# given before a positional like `src`/`dest`, use `--` to end the option's
+# value list. Shown as the epilog on every affected sub-command.
+SEPARATOR_EPILOG = (
+    "note: options that take a list of values (e.g. -p/--pages) will consume "
+    "any file names that follow them. If you place such an option before a "
+    "positional argument like `src` or `dest`, separate them with `--`, "
+    "for example: pdftools add -p 1-3 -- dest.pdf src.pdf"
+)
+
 
 def main():
     PARSER = argparse.ArgumentParser(
@@ -25,6 +36,7 @@ def main():
         help="Add pages from a source file to an output PDF file",
         description="Add pages from a source file to an output PDF file",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+        epilog=SEPARATOR_EPILOG,
     )
     parser_add.add_argument("dest", type=str, help="Destination PDF file")
     parser_add.add_argument("src", type=str, default=None, help="PDF source file")
@@ -50,6 +62,7 @@ def main():
         help="Copy specific pages of a PDF file in a new file",
         description="Copy specific pages of a PDF file in a new file",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+        epilog=SEPARATOR_EPILOG,
     )
     parser_copy.add_argument(
         "src", type=str, default=None, help="Source PDF containing pages to copy"
@@ -87,6 +100,7 @@ def main():
         help="Insert pages of one file into another",
         description="Insert pages of one file into another",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+        epilog=SEPARATOR_EPILOG,
     )
     parser_insert.add_argument("dest", type=str, help="Destination PDF file")
     parser_insert.add_argument("src", type=str, help="Source PDF file")
@@ -162,6 +176,7 @@ def main():
         help="Rotate the pages of a PDF file by a set number of degrees",
         description="Rotate the pages of a PDF file by a set number of degrees",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+        epilog=SEPARATOR_EPILOG,
     )
     parser_rotate.add_argument("src", type=str, default=None, help="Source file")
     parser_rotate.add_argument(
@@ -205,6 +220,7 @@ def main():
         help="Split a PDF file into multiple documents",
         description="Split a PDF file into multiple documents",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+        epilog=SEPARATOR_EPILOG,
     )
     parser_split.add_argument(
         "src", type=str, default=None, help="Source file to be split",

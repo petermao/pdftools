@@ -28,9 +28,22 @@ On OSX, I had to go into `~/Library/Python/<python-version>/lib/python/site-pack
 *pdftools* adds some scripts to your existing Python installation that can be called via the command line.
 The description for each script is listed below.
 
-In cases where a bare arguent, like `dest` or `src`, follows a switch with an
-indefinite number of arguments, like `--pages` or `--sequence`, use `--` to
-separate the bare argument from the switch arguments.
+**Separating list options from positional arguments.** Options that take a
+list of values, such as `-p`/`--pages` or `-q`/`--sequence`, greedily consume
+every argument that follows them. If you place one of these options *before* a
+positional argument like `dest` or `src`, the option swallows the file name and
+the command fails with a "following arguments are required" error. Use `--` to
+mark the end of the option's values, for example:
+
+```
+pdftools add -p 1-3 -- dest.pdf src.pdf
+```
+
+Placing the positional arguments first avoids the problem entirely:
+
+```
+pdftools add dest.pdf src.pdf -p 1-3
+```
 
 ### pdftools
 
@@ -76,6 +89,11 @@ optional arguments:
   -o OUTPUT, --output OUTPUT
                         Name of the output file. If None, the `dest` file will
                         be overwritten (default: None)
+
+note: options that take a list of values (e.g. -p/--pages) will consume any
+file names that follow them. If you place such an option before a positional
+argument like `src` or `dest`, separate them with `--`, for example: pdftools
+add -p 1-3 -- dest.pdf src.pdf
 ```
 
 ### Copy
@@ -100,6 +118,11 @@ options:
   -o OUTPUT, --output OUTPUT
                         Name of the output file. If None, the `dest` file will
                         be overwritten (default: None)
+
+note: options that take a list of values (e.g. -p/--pages) will consume any
+file names that follow them. If you place such an option before a positional
+argument like `src` or `dest`, separate them with `--`, for example: pdftools
+add -p 1-3 -- dest.pdf src.pdf
 ```
 
 ### Insert
@@ -127,6 +150,11 @@ options:
   -o OUTPUT, --output OUTPUT
                         Name of the output file. If None, the `dest` file will
                         be overwritten (default: None)
+
+note: options that take a list of values (e.g. -p/--pages) will consume any
+file names that follow them. If you place such an option before a positional
+argument like `src` or `dest`, separate them with `--`, for example: pdftools
+add -p 1-3 -- dest.pdf src.pdf
 ```
 
 ### Remove
@@ -176,6 +204,11 @@ optional arguments:
   -o OUTPUT, --output OUTPUT
                         Output filename. If None, the source file will be
                         overwritten (default: None)
+
+note: options that take a list of values (e.g. -p/--pages) will consume any
+file names that follow them. If you place such an option before a positional
+argument like `src` or `dest`, separate them with `--`, for example: pdftools
+add -p 1-3 -- dest.pdf src.pdf
 ```
 
 ### Split
@@ -201,6 +234,11 @@ options:
   -o OUTPUT, --output OUTPUT
                         Output filenames. If None, will append page numbers to
                         the input file name. (default: None)
+
+note: options that take a list of values (e.g. -p/--pages) will consume any
+file names that follow them. If you place such an option before a positional
+argument like `src` or `dest`, separate them with `--`, for example: pdftools
+add -p 1-3 -- dest.pdf src.pdf
 ```
 
 ### Merge
