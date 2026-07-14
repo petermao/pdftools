@@ -22,13 +22,8 @@ def pdf_merge(inputs: [str], output: str, delete: bool = False):
 
     """
     writer = PdfWriter()
-    if os.path.isfile(output):
-        ans = input(
-            "The file '%s' already exists. "
-            "Overwrite? Yes/Abort [Y/a]: " % output
-        ).lower()
-        if ans == "a":
-            return
+    if os.path.isfile(output) and not overwrite_dlg(output):
+        return
 
     outputfile = open(output, "wb")
     try:
@@ -208,13 +203,8 @@ def pdf_zip(
     :param delete: if true the input files will be deleted after zipping
 
     """
-    if os.path.isfile(output):
-        ans = input(
-            "The file '%s' already exists. "
-            "Overwrite? Yes/Abort [Y/a]: " % output
-        ).lower()
-        if ans not in ["y", ""]:
-            return
+    if os.path.isfile(output) and not overwrite_dlg(output):
+        return
 
     outputfile = open(output, "wb")
     try:
@@ -260,13 +250,8 @@ def pdf_insert(
     :param output: output file
 
     """
-    if output is not None and os.path.isfile(output):
-        ans = input(
-            "The file '%s' already exists. "
-            "Overwrite? Yes/Abort [Y/a]: " % output
-        ).lower()
-        if ans not in ["y", ""]:
-            return
+    if output is not None and os.path.isfile(output) and not overwrite_dlg(output):
+        return
 
     writer = PdfWriter()
     # read pages from file1
@@ -299,10 +284,7 @@ def pdf_insert(
 
     if output is None:
         # Write into Temporary File first and then overwrite dest file
-        ans = input(
-            "Overwrite the file '%s'? Yes/Abort [Y/a]: " % dest
-        ).lower()
-        if ans in ["y", ""]:
+        if overwrite_dlg(dest):
             tempfile = NamedTemporaryFile(delete=False)
             writer.write(tempfile)
             tempfile.close()

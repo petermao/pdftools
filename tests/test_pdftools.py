@@ -245,3 +245,38 @@ def test_add_all_pages(tmp_path):
     out = str(tmp_path / "out.pdf")
     pdftools.pdf_add(dest, src, None, out)
     assert page_count(out) == 5
+
+
+# Overwrite prompt: declining with "n" must abort and leave the target
+# untouched. Review item #7 routed every command through overwrite_dlg, so
+# "n" now aborts consistently (previously pdf_merge overwrote on "n").
+
+def decline(monkeypatch):
+    monkeypatch.setattr("builtins.input", lambda *a, **k: "n")
+
+
+def test_overwrite_decline_merge(tmp_path, monkeypatch):
+    a = make_pdf(tmp_path / "a.pdf", 2)
+    b = make_pdf(tmp_path / "b.pdf", 3)
+    out = make_pdf(tmp_path / "out.pdf", 1)  # pre-existing target
+    decline(monkeypatch)
+    pdftools.pdf_merge([a, b], out)
+    assert page_count(out) == 1  # untouched, not the 5-page merge
+
+
+def test_overwrite_decline_zip(tmp_path, monkeypatch):
+    a = make_pdf(tmp_path / "a.pdf", 2)
+    b = make_pdf(tmp_path / "b.pdf", 2)
+    out = make_pdf(tmp_path / "out.pdf", 1)
+    decline(monkeypatch)
+    pdftools.pdf_zip(a, b, out)
+    assert page_count(out) == 1
+
+
+def test_overwrite_decline_insert(tmp_path, monkeypatch):
+    dest = make_pdf(tmp_path / "dest.pdf", 3)
+    src = make_pdf(tmp_path / "src.pdf", 2)
+    out = make_pdf(tmp_path / "out.pdf", 1)
+    decline(monkeypatch)
+    pdftools.pdf_insert(dest, src, output=out)
+    assert page_count(out) == 1
