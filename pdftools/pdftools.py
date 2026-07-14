@@ -65,7 +65,13 @@ def pdf_rotate(
     :param pages: list of page numbers to rotate, if None all pages will be
         rotated
     :param force: skip overwrite prompts if true
+    :raises ValueError: if degrees is not a multiple of 90
     """
+    # pypdf's page.rotate() only accepts multiples of 90; validate here so
+    # a bad value fails cleanly before any file is opened or written.
+    if degrees % 90 != 0:
+        raise ValueError("degrees must be a multiple of 90")
+
     infile = open(input, "rb")
     reader = PdfReader(infile)
     writer = PdfWriter()
