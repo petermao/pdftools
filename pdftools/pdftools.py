@@ -13,6 +13,34 @@ def overwrite_dlg(filename):
     return False
 
 
+def _write_tempfile(writer):
+    """Write ``writer`` to a new temporary file and return its path.
+
+    Call this while the source readers' input files are still open: pypdf
+    resolves page objects lazily at write() time, so writing after the inputs
+    close raises "seek of closed file" on the pypdf versions this package
+    supports.
+    """
+    tempfile = NamedTemporaryFile(delete=False)
+    writer.write(tempfile)
+    tempfile.close()
+    return tempfile.name
+
+
+def _move_into_place(tmp_path, target):
+    """Move a finished temp file onto ``target``, replacing it if present.
+
+    Call this only after every input file has been closed. Moving onto a file
+    that aliases a still-open input would truncate a file the reader depends on
+    (and fails outright on Windows, where a rename onto an open file is
+    rejected). Removing the target first keeps the move working across
+    platforms and filesystems.
+    """
+    if os.path.isfile(target):
+        os.remove(target)
+    move(tmp_path, target)
+
+
 def pdf_merge(inputs: list[str], output: str, delete: bool = False):
     """
     Merge multiple Pdf input files in one output file.
@@ -25,9 +53,13 @@ def pdf_merge(inputs: list[str], output: str, delete: bool = False):
     if os.path.isfile(output) and not overwrite_dlg(output):
         return
 
-    # Read all inputs before opening (truncating) the output file, so a
-    # missing input does not destroy an existing output.
+    # Read all inputs and write the result to a temp file before touching the
+    # output, so a missing input does not destroy an existing output and the
+    # output may safely be one of the inputs (merge -o a.pdf a.pdf b.pdf). The
+    # temp file is written while the inputs are open (pypdf reads lazily) and
+    # moved into place only after they close.
     infiles = []
+    tmp = None
     try:
         for filename in inputs:
             f = open(filename, "rb")
@@ -35,8 +67,7 @@ def pdf_merge(inputs: list[str], output: str, delete: bool = False):
             reader = PdfReader(f)
             for page in reader.pages:
                 writer.add_page(page)
-        with open(output, "wb") as outputfile:
-            writer.write(outputfile)
+        tmp = _write_tempfile(writer)
     except FileNotFoundError as e:
         print(e.strerror + ": " + e.filename)
         return
@@ -44,9 +75,13 @@ def pdf_merge(inputs: list[str], output: str, delete: bool = False):
         for f in infiles:
             f.close()
 
+    _move_into_place(tmp, output)
+
     if delete:
+        # Never delete an input that is the output we just wrote.
         for filename in inputs:
-            os.remove(filename)
+            if not os.path.samefile(filename, output):
+                os.remove(filename)
 
 
 def pdf_rotate(
@@ -72,44 +107,43 @@ def pdf_rotate(
     if degrees % 90 != 0:
         raise ValueError("degrees must be a multiple of 90")
 
-    infile = open(input, "rb")
-    reader = PdfReader(infile)
-    writer = PdfWriter()
-
-    # get pages from source depending on pages parameter
-    if pages:
-        pages = parse_rangearg(pages, len(reader.pages))
-
-    # rotate pages and add to writer
-    for i, page in enumerate(reader.pages):
-        writer.add_page(page)
-        if pages is None or i in pages:
-            if counter_clockwise:
-                writer.pages[i].rotate(-degrees)
-            else:
-                writer.pages[i].rotate(degrees)
-
-    # Open output file or temporary file for writing
-    if output is None:
-        outfile = NamedTemporaryFile(delete=False)
-    else:
-        if force or not os.path.isfile(output) or overwrite_dlg(output):
-            outfile = open(output, "wb")
-        else:
+    # Confirm an explicit-output overwrite up front. The in-place case is
+    # confirmed after the input is read, below.
+    if output is not None and os.path.isfile(output):
+        if not (force or overwrite_dlg(output)):
             return
 
-    # Write to file
-    writer.write(outfile)
-    infile.close()
-    outfile.close()
+    # Determine the target now; the file itself is written via a temp file and
+    # moved into place after the input closes, so the target may safely alias
+    # the input (e.g. rotate -o src.pdf src.pdf).
+    target = output if output is not None else input
 
-    # If no output defined move temporary file to input
-    if output is None:
-        if force or overwrite_dlg(input):
-            os.remove(input)
-            move(outfile.name, input)
-        else:
-            os.remove(outfile.name)
+    with open(input, "rb") as infile:
+        reader = PdfReader(infile)
+        writer = PdfWriter()
+
+        # get pages from source depending on pages parameter
+        if pages:
+            pages = parse_rangearg(pages, len(reader.pages))
+
+        # rotate pages and add to writer
+        for i, page in enumerate(reader.pages):
+            writer.add_page(page)
+            if pages is None or i in pages:
+                if counter_clockwise:
+                    writer.pages[i].rotate(-degrees)
+                else:
+                    writer.pages[i].rotate(degrees)
+
+        # Confirm the in-place overwrite while the input is still open so a
+        # declined prompt leaves it untouched.
+        if output is None and not (force or overwrite_dlg(input)):
+            return
+
+        # Write while the reader's file is still open (pypdf reads lazily).
+        tmp = _write_tempfile(writer)
+
+    _move_into_place(tmp, target)
 
 
 def pdf_copy(input: str, output: str, pages: list[int], force=False):
@@ -127,9 +161,9 @@ def pdf_copy(input: str, output: str, pages: list[int], force=False):
     if os.path.isfile(output) and not force and not overwrite_dlg(output):
         return
 
-    # Read the input and build the output in memory before opening
-    # (truncating) the output file, so a bad page argument does not
-    # destroy an existing output.
+    # Build the output while the input is still open (pypdf reads pages
+    # lazily), writing to a temp file. Moving it onto `output` after the input
+    # closes is safe even when `output` aliases the input (copy -o in in).
     with open(input, "rb") as inputfile:
         reader = PdfReader(inputfile)
         writer = PdfWriter()
@@ -140,8 +174,9 @@ def pdf_copy(input: str, output: str, pages: list[int], force=False):
         for pagenr in sorted(pages):
             page = reader.pages[pagenr]
             writer.add_page(page)
-        with open(output, "wb") as outputfile:
-            writer.write(outputfile)
+        tmp = _write_tempfile(writer)
+
+    _move_into_place(tmp, output)
 
 
 def pdf_split(
@@ -219,9 +254,13 @@ def pdf_zip(
     if os.path.isfile(output) and not overwrite_dlg(output):
         return
 
-    # Read both inputs before opening (truncating) the output file, so a
-    # missing input does not destroy an existing output.
+    # Read both inputs and write the result to a temp file before touching the
+    # output, so a missing input does not destroy an existing output and the
+    # output may safely be one of the inputs (zip a.pdf b.pdf a.pdf). The temp
+    # file is written while the inputs are open (pypdf reads lazily) and moved
+    # into place only after they close.
     infiles = []
+    tmp = None
     try:
         f1 = open(input1, "rb")
         infiles.append(f1)
@@ -239,8 +278,7 @@ def pdf_zip(
             for p1, p2 in zip(pages1, reversed(pages2)):
                 writer.add_page(p1)
                 writer.add_page(p2)
-        with open(output, "wb") as outputfile:
-            writer.write(outputfile)
+        tmp = _write_tempfile(writer)
     except FileNotFoundError as e:
         print(e.strerror + ": " + e.filename)
         return
@@ -248,9 +286,13 @@ def pdf_zip(
         for f in infiles:
             f.close()
 
+    _move_into_place(tmp, output)
+
     if delete:
-        os.remove(input1)
-        os.remove(input2)
+        # Never delete an input that is the output we just wrote.
+        for filename in (input1, input2):
+            if not os.path.samefile(filename, output):
+                os.remove(filename)
 
 
 def pdf_insert(
@@ -300,16 +342,18 @@ def pdf_insert(
                 else:
                     writer.insert_page(page, index + i)
 
-        if output is None:
-            # Write into Temporary File first and then overwrite dest file
-            if overwrite_dlg(dest):
-                tempfile = NamedTemporaryFile(delete=False)
-                writer.write(tempfile)
-                tempfile.close()
-                move(tempfile.name, dest)
-        else:
-            with open(output, "wb") as outfile:
-                writer.write(outfile)
+        # Confirm the in-place overwrite while the files are still open so a
+        # declined prompt leaves the destination untouched.
+        if output is None and not overwrite_dlg(dest):
+            return
+
+        # Write while the source readers' files are still open (pypdf reads
+        # their page contents lazily here).
+        tmp = _write_tempfile(writer)
+
+    # Inputs are now closed; moving onto the target is safe even when the
+    # target is `dest` or `source` itself.
+    _move_into_place(tmp, output if output is not None else dest)
 
 
 def pdf_remove(source: str, pages: list[str], output: str = None, force=False):
@@ -320,38 +364,33 @@ def pdf_remove(source: str, pages: list[str], output: str = None, force=False):
     :param output: pdf output file
 
     """
+    # Confirm an explicit-output overwrite up front. The in-place case is
+    # confirmed after the source is read, below.
     if output is not None and os.path.isfile(output):
-        if overwrite_dlg(output) is False:
+        if not (force or overwrite_dlg(output)):
             return
 
-    writer = PdfWriter()
-    srcfile = open(source, "rb")
-    srcreader = PdfReader(srcfile)
+    target = output if output is not None else source
 
-    # Add pages, leave out removed pages
-    pages = parse_rangearg(pages, len(srcreader.pages))
-    for pagenr, page in enumerate(srcreader.pages):
-        if pagenr not in pages:
-            writer.add_page(page)
+    with open(source, "rb") as srcfile:
+        srcreader = PdfReader(srcfile)
+        writer = PdfWriter()
 
-    # Open output file or temporary file for writing
-    if output is None:
-        outfile = NamedTemporaryFile(delete=False)
-    else:
-        outfile = open(output, "wb")
+        # Add pages, leave out removed pages
+        pages = parse_rangearg(pages, len(srcreader.pages))
+        for pagenr, page in enumerate(srcreader.pages):
+            if pagenr not in pages:
+                writer.add_page(page)
 
-    # Write file and close
-    writer.write(outfile)
-    srcfile.close()
-    outfile.close()
+        # Confirm the in-place overwrite while the source is still open so a
+        # declined prompt leaves it untouched.
+        if output is None and not (force or overwrite_dlg(source)):
+            return
 
-    # Move temporary file to source
-    if output is None:
-        if force or overwrite_dlg(source):
-            os.remove(source)
-            move(outfile.name, source)
-        else:
-            os.remove(outfile.name)
+        # Write while the reader's file is still open (pypdf reads lazily).
+        tmp = _write_tempfile(writer)
+
+    _move_into_place(tmp, target)
 
 
 def pdf_add(dest: str, source: str, pages: list[str], output: str):
@@ -364,12 +403,23 @@ def pdf_add(dest: str, source: str, pages: list[str], output: str):
     :param output: output pdf file
 
     """
+    # Confirm an explicit-output overwrite up front. The in-place case
+    # (output is None) is confirmed further down, after the inputs are read.
     if output is not None and os.path.isfile(output):
         if not overwrite_dlg(output):
             return
 
     writer = PdfWriter()
 
+    # Write to a temporary file, never straight to the target. Two hazards make
+    # this necessary, and the temp file avoids both:
+    #   * pypdf resolves page objects lazily from the source readers at
+    #     write() time, so the input files must still be open while we write.
+    #   * opening the target for writing truncates it, which would destroy a
+    #     source/dest file the readers still depend on when `output` aliases
+    #     one of them (e.g. add -o dest.pdf dest.pdf src.pdf).
+    # So: write the temp file with the inputs still open, then close the inputs
+    # and move the finished temp file onto the target.
     with open(dest, "rb") as destfile, open(source, "rb") as srcfile:
         # read pages from destination file
         destreader = PdfReader(destfile)
@@ -381,21 +431,22 @@ def pdf_add(dest: str, source: str, pages: list[str], output: str):
 
         # if no page numbers are given add all pages from source
         if pages is None:
-            for i, page in enumerate(srcreader.pages):
+            for page in srcreader.pages:
                 writer.add_page(page)
         else:
             pages = parse_rangearg(pages, len(srcreader.pages))
             for pagenr in pages:
-                page = srcreader.pages[pagenr]
-                writer.add_page(page)
+                writer.add_page(srcreader.pages[pagenr])
 
-        if output is None:
-            # Write into Temporary File first and then overwrite dest file
-            if overwrite_dlg(dest):
-                tempfile = NamedTemporaryFile(delete=False)
-                writer.write(tempfile)
-                tempfile.close()
-                move(tempfile.name, dest)
-        else:
-            with open(output, "wb") as outfile:
-                writer.write(outfile)
+        # Confirm the in-place overwrite while the files are still open so a
+        # declined prompt leaves the destination untouched.
+        if output is None and not overwrite_dlg(dest):
+            return
+
+        # Write while the source readers' files are still open (pypdf reads
+        # their page contents lazily here).
+        tmp = _write_tempfile(writer)
+
+    # Inputs are now closed; moving onto the target is safe even when the
+    # target is `dest` or `source` itself.
+    _move_into_place(tmp, output if output is not None else dest)

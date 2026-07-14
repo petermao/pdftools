@@ -247,6 +247,78 @@ def test_add_all_pages(tmp_path):
     assert page_count(out) == 5
 
 
+def test_add_output_aliases_dest(tmp_path, monkeypatch):
+    # Regression: output pointing at the dest file must not truncate dest
+    # while it is still being read. The result is dest + source pages.
+    dest = make_pdf(tmp_path / "dest.pdf", 2)
+    src = make_pdf(tmp_path / "src.pdf", 3)
+    accept(monkeypatch)  # approve the overwrite of the existing output
+    pdftools.pdf_add(dest, src, None, dest)  # output == dest
+    assert page_count(dest) == 5
+
+
+def test_add_output_aliases_source(tmp_path, monkeypatch):
+    # Regression: output pointing at the source file must not truncate source
+    # while it is still being read.
+    dest = make_pdf(tmp_path / "dest.pdf", 2)
+    src = make_pdf(tmp_path / "src.pdf", 3)
+    accept(monkeypatch)
+    pdftools.pdf_add(dest, src, None, src)  # output == source
+    assert page_count(src) == 5
+
+
+def test_add_inplace_no_output(tmp_path, monkeypatch):
+    # With no output, dest is overwritten in place with dest + source pages.
+    dest = make_pdf(tmp_path / "dest.pdf", 2)
+    src = make_pdf(tmp_path / "src.pdf", 3)
+    accept(monkeypatch)
+    pdftools.pdf_add(dest, src, None, None)
+    assert page_count(dest) == 5
+
+
+def spy_inputs_open_at_write(monkeypatch, input_paths):
+    """Patch open() and PdfWriter.write to record how many of ``input_paths``
+    were still open the first time write() ran.
+
+    pypdf < 6 resolves page objects lazily from the source readers at write()
+    time, so the input files must still be OPEN when writer.write() runs;
+    writing after they close raises "seek of closed file". The installed pypdf
+    may clone eagerly and mask this, so tests assert the invariant directly
+    rather than relying on a crash. Returns a dict whose "value" is filled in
+    with the count of open inputs at write time.
+    """
+    wanted = {str(p) for p in input_paths}
+    opened = []
+    real_open = open
+
+    def tracking_open(*args, **kwargs):
+        f = real_open(*args, **kwargs)
+        if args and str(args[0]) in wanted:
+            opened.append(f)
+        return f
+
+    real_write = pdftools.PdfWriter.write
+    result = {}
+
+    def spy_write(self, stream, *a, **k):
+        result.setdefault("value", sum(1 for h in opened if not h.closed))
+        return real_write(self, stream, *a, **k)
+
+    monkeypatch.setattr("builtins.open", tracking_open)
+    monkeypatch.setattr(pdftools.PdfWriter, "write", spy_write)
+    return result
+
+
+def test_add_writes_while_inputs_open(tmp_path, monkeypatch):
+    dest = make_pdf(tmp_path / "dest.pdf", 2)
+    src = make_pdf(tmp_path / "src.pdf", 3)
+    out = str(tmp_path / "out.pdf")
+    open_at_write = spy_inputs_open_at_write(monkeypatch, [dest, src])
+    pdftools.pdf_add(dest, src, ["2"], out)
+    assert open_at_write["value"] == 2  # both inputs open when write() ran
+    assert page_count(out) == 3
+
+
 # Overwrite prompt: declining with "n" must abort and leave the target
 # untouched. Review item #7 routed every command through overwrite_dlg, so
 # "n" now aborts consistently (previously pdf_merge overwrote on "n").
@@ -394,3 +466,127 @@ def test_rotate_force_inplace(tmp_path, monkeypatch):
     reader = PdfReader(src)
     assert len(reader.pages) == 2
     assert all(p.get("/Rotate") == 90 for p in reader.pages)
+
+
+# Output-aliases-input regression: every operation with an `output` must be
+# able to write onto one of its own inputs without truncating a file its
+# reader still depends on. On the installed pypdf this cannot crash (it clones
+# eagerly), so each case pairs a correctness assertion with a direct check
+# that the input(s) were still open when write() ran (see
+# spy_inputs_open_at_write) -- the invariant that older, lazy pypdf needs.
+
+def test_copy_output_aliases_input(tmp_path, monkeypatch):
+    src = make_pdf(tmp_path / "src.pdf", 5)
+    accept(monkeypatch)
+    pdftools.pdf_copy(src, src, ["1-3"])  # output == input
+    assert page_count(src) == 3
+
+
+def test_copy_writes_while_input_open(tmp_path, monkeypatch):
+    src = make_pdf(tmp_path / "src.pdf", 5)
+    out = str(tmp_path / "out.pdf")
+    open_at_write = spy_inputs_open_at_write(monkeypatch, [src])
+    pdftools.pdf_copy(src, out, ["1-3"])
+    assert open_at_write["value"] == 1
+
+
+def test_rotate_output_aliases_input(tmp_path, monkeypatch):
+    src = make_pdf(tmp_path / "src.pdf", 3)
+    accept(monkeypatch)
+    pdftools.pdf_rotate(src, degrees=90, output=src)  # output == input
+    reader = PdfReader(src)
+    assert page_count(src) == 3
+    assert all(p.get("/Rotate") == 90 for p in reader.pages)
+
+
+def test_rotate_writes_while_input_open(tmp_path, monkeypatch):
+    src = make_pdf(tmp_path / "src.pdf", 3)
+    out = str(tmp_path / "out.pdf")
+    open_at_write = spy_inputs_open_at_write(monkeypatch, [src])
+    pdftools.pdf_rotate(src, degrees=90, output=out)
+    assert open_at_write["value"] == 1
+
+
+def test_remove_output_aliases_source(tmp_path, monkeypatch):
+    src = make_pdf(tmp_path / "src.pdf", 5)
+    accept(monkeypatch)
+    pdftools.pdf_remove(src, ["2-3"], output=src)  # output == source
+    assert page_count(src) == 3
+
+
+def test_remove_writes_while_input_open(tmp_path, monkeypatch):
+    src = make_pdf(tmp_path / "src.pdf", 5)
+    out = str(tmp_path / "out.pdf")
+    open_at_write = spy_inputs_open_at_write(monkeypatch, [src])
+    pdftools.pdf_remove(src, ["2-3"], output=out)
+    assert open_at_write["value"] == 1
+
+
+def test_insert_output_aliases_dest(tmp_path, monkeypatch):
+    dest = make_pdf(tmp_path / "dest.pdf", 3)
+    src = make_pdf(tmp_path / "src.pdf", 2)
+    accept(monkeypatch)
+    pdftools.pdf_insert(dest, src, output=dest)  # output == dest
+    assert page_count(dest) == 5
+
+
+def test_insert_writes_while_inputs_open(tmp_path, monkeypatch):
+    dest = make_pdf(tmp_path / "dest.pdf", 3)
+    src = make_pdf(tmp_path / "src.pdf", 2)
+    out = str(tmp_path / "out.pdf")
+    open_at_write = spy_inputs_open_at_write(monkeypatch, [dest, src])
+    pdftools.pdf_insert(dest, src, output=out)
+    assert open_at_write["value"] == 2
+
+
+def test_merge_output_aliases_input(tmp_path, monkeypatch):
+    a = make_pdf(tmp_path / "a.pdf", 2)
+    b = make_pdf(tmp_path / "b.pdf", 3)
+    accept(monkeypatch)
+    pdftools.pdf_merge([a, b], a)  # output == first input
+    assert page_count(a) == 5
+
+
+def test_merge_writes_while_inputs_open(tmp_path, monkeypatch):
+    a = make_pdf(tmp_path / "a.pdf", 2)
+    b = make_pdf(tmp_path / "b.pdf", 3)
+    out = str(tmp_path / "out.pdf")
+    open_at_write = spy_inputs_open_at_write(monkeypatch, [a, b])
+    pdftools.pdf_merge([a, b], out)
+    assert open_at_write["value"] == 2
+
+
+def test_merge_delete_keeps_output_alias(tmp_path, monkeypatch):
+    # delete must not remove the input that is also the output.
+    a = make_pdf(tmp_path / "a.pdf", 2)
+    b = make_pdf(tmp_path / "b.pdf", 3)
+    accept(monkeypatch)
+    pdftools.pdf_merge([a, b], a, delete=True)  # output == a
+    assert page_count(a) == 5      # merged result survives
+    assert not os.path.exists(b)   # the other input is deleted
+
+
+def test_zip_output_aliases_input(tmp_path, monkeypatch):
+    a = make_pdf(tmp_path / "a.pdf", 2)
+    b = make_pdf(tmp_path / "b.pdf", 2)
+    accept(monkeypatch)
+    pdftools.pdf_zip(a, b, a)  # output == first input
+    assert page_count(a) == 4
+
+
+def test_zip_writes_while_inputs_open(tmp_path, monkeypatch):
+    a = make_pdf(tmp_path / "a.pdf", 2)
+    b = make_pdf(tmp_path / "b.pdf", 2)
+    out = str(tmp_path / "out.pdf")
+    open_at_write = spy_inputs_open_at_write(monkeypatch, [a, b])
+    pdftools.pdf_zip(a, b, out)
+    assert open_at_write["value"] == 2
+
+
+def test_zip_delete_keeps_output_alias(tmp_path, monkeypatch):
+    a = make_pdf(tmp_path / "a.pdf", 2)
+    b = make_pdf(tmp_path / "b.pdf", 2)
+    accept(monkeypatch)
+    pdftools.pdf_zip(a, b, a, delete=True)  # output == a
+    assert page_count(a) == 4
+    assert not os.path.exists(b)
