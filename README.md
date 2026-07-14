@@ -5,7 +5,7 @@ pdftools
 * **License:** MIT
 * **Description:** Python-based command line tool for manipulating PDFs. It is based on the pypdf package.
 
-[![Build Status](https://travis-ci.org/stlehmann/pdftools.svg?branch=master)](https://travis-ci.org/stlehmann/pdftools)
+[![Tests](https://github.com/petermao/pdftools/actions/workflows/tests.yml/badge.svg)](https://github.com/petermao/pdftools/actions/workflows/tests.yml)
 [![PyPI version](https://badge.fury.io/py/pdftools.svg)](https://badge.fury.io/py/pdftools)
 [![Downloads](https://pepy.tech/badge/pdftools)](https://pepy.tech/project/pdftools)
 [![Downloads](https://pepy.tech/badge/pdftools/week)](https://pepy.tech/project/pdftools/week)
