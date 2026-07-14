@@ -55,6 +55,7 @@ def pdf_rotate(
     counter_clockwise: bool = False,
     pages: [str] = None,
     output: str = None,
+    force: bool = False,
 ):
     """
     Rotate the given Pdf files clockwise or counter clockwise.
@@ -63,6 +64,7 @@ def pdf_rotate(
     :param counter_clockwise: rotate counter clockwise if true else clockwise
     :param pages: list of page numbers to rotate, if None all pages will be
         rotated
+    :param force: skip overwrite prompts if true
     """
     infile = open(input, "rb")
     reader = PdfReader(infile)
@@ -85,7 +87,7 @@ def pdf_rotate(
     if output is None:
         outfile = NamedTemporaryFile(delete=False)
     else:
-        if not os.path.isfile(output) or overwrite_dlg(output):
+        if force or not os.path.isfile(output) or overwrite_dlg(output):
             outfile = open(output, "wb")
         else:
             return
@@ -97,14 +99,14 @@ def pdf_rotate(
 
     # If no output defined move temporary file to input
     if output is None:
-        if overwrite_dlg(input):
+        if force or overwrite_dlg(input):
             os.remove(input)
             move(outfile.name, input)
         else:
             os.remove(outfile.name)
 
 
-def pdf_copy(input: str, output: str, pages: [int], yes_to_all=False):
+def pdf_copy(input: str, output: str, pages: [int], force=False):
     """
     Copy pages from the input file in a new output file.
     :param input: name of the input pdf file
@@ -116,7 +118,7 @@ def pdf_copy(input: str, output: str, pages: [int], yes_to_all=False):
         print("Error. The file '%s' does not exist." % input)
         return
 
-    if os.path.isfile(output) and not yes_to_all and not overwrite_dlg(output):
+    if os.path.isfile(output) and not force and not overwrite_dlg(output):
         return
 
     with open(input, "rb") as inputfile:
@@ -302,7 +304,7 @@ def pdf_insert(
                 writer.write(outfile)
 
 
-def pdf_remove(source: str, pages: [str], output: str = None, yes_to_all=False):
+def pdf_remove(source: str, pages: [str], output: str = None, force=False):
     """
     Remove pages from a PDF source file.
     :param source: pdf source file
@@ -337,7 +339,7 @@ def pdf_remove(source: str, pages: [str], output: str = None, yes_to_all=False):
 
     # Move temporary file to source
     if output is None:
-        if yes_to_all or overwrite_dlg(source):
+        if force or overwrite_dlg(source):
             os.remove(source)
             move(outfile.name, source)
         else:

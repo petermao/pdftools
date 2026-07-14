@@ -352,3 +352,45 @@ def test_insert_declined_inplace_closes_files(tmp_path, monkeypatch):
     assert handles
     assert all(h.closed for h in handles)
     assert page_count(dest) == 3
+
+
+# Review item #10: force must skip every overwrite prompt. Any prompt reached
+# under force would raise (input is patched to blow up), so these also assert
+# no prompt is shown.
+
+def no_prompt(monkeypatch):
+    def boom(*a, **k):
+        raise AssertionError("overwrite prompt shown despite force=True")
+    monkeypatch.setattr("builtins.input", boom)
+
+
+def test_copy_force_overwrites(tmp_path, monkeypatch):
+    src = make_pdf(tmp_path / "src.pdf", 5)
+    out = make_pdf(tmp_path / "out.pdf", 1)  # pre-existing
+    no_prompt(monkeypatch)
+    pdftools.pdf_copy(src, out, ["1-3"], force=True)
+    assert page_count(out) == 3
+
+
+def test_remove_force_inplace(tmp_path, monkeypatch):
+    src = make_pdf(tmp_path / "src.pdf", 5)
+    no_prompt(monkeypatch)
+    pdftools.pdf_remove(src, ["2-3"], output=None, force=True)  # in-place
+    assert page_count(src) == 3
+
+
+def test_rotate_force_existing_output(tmp_path, monkeypatch):
+    src = make_pdf(tmp_path / "src.pdf", 2)
+    out = make_pdf(tmp_path / "out.pdf", 9)  # pre-existing output
+    no_prompt(monkeypatch)
+    pdftools.pdf_rotate(src, degrees=90, output=out, force=True)
+    assert page_count(out) == 2
+
+
+def test_rotate_force_inplace(tmp_path, monkeypatch):
+    src = make_pdf(tmp_path / "src.pdf", 2)
+    no_prompt(monkeypatch)
+    pdftools.pdf_rotate(src, degrees=90, force=True)  # in-place, no output
+    reader = PdfReader(src)
+    assert len(reader.pages) == 2
+    assert all(p.get("/Rotate") == 90 for p in reader.pages)

@@ -165,6 +165,10 @@ def main():
     )
     parser_rotate.add_argument("src", type=str, default=None, help="Source file")
     parser_rotate.add_argument(
+        "-f", "--force",
+        action="store_true",
+        help='Caution!! Answers "Yes" to all overwrite queries.')
+    parser_rotate.add_argument(
         "-d",
         "--degrees",
         choices=(90, 180, 270),
@@ -285,7 +289,7 @@ def main():
     elif ARGS.command == "rotate":
         from pdftools.pdftools import pdf_rotate
 
-        pdf_rotate(ARGS.src, ARGS.degrees, ARGS.counter_clockwise, ARGS.pages, ARGS.output)
+        pdf_rotate(ARGS.src, ARGS.degrees, ARGS.counter_clockwise, ARGS.pages, ARGS.output, ARGS.force)
     elif ARGS.command == "split":
         from pdftools.pdftools import pdf_split
 
