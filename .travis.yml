@@ -9,6 +9,6 @@ python:
 
 # command to install dependencies
 install:
-  - pip install .
+  - pip install .[test]
   - pip install -r requirements.txt
 script: py.test

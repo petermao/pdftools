@@ -52,7 +52,8 @@ setup(
     description="A collection of convenience scripts for PDF manipulation, based on the pypdf package",
     long_description=read("README.md"),
     long_description_content_type='text/markdown',
-    install_requires=["pypdf"],
+    install_requires=["pypdf>=3.0,<4"],
+    extras_require={"test": ["pytest"]},
     maintainer="Stefan Lehmann",
     classifiers=[
         "Development Status :: 5 - Production/Stable",
