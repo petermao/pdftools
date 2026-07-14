@@ -43,9 +43,10 @@ def parse_rangearg(args, max_: int, min_: int=1):
                                  "expressions")
         else:
             try:
-                i = int(arg)
-                pageset.add(i - 1 if i < max_ else max_ - 1)
+                i = limit(int(arg), min_, max_)
+                pageset.add(i - 1)
             except ValueError as err:
-                print("ValueError: Please supply Integer values or ranges")
+                raise ValueError("Please supply Integer values or range "
+                                 "expressions")
 
     return list(pageset)

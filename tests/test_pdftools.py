@@ -10,6 +10,7 @@ import pytest
 from pypdf import PdfReader, PdfWriter
 
 from pdftools import pdftools
+from pdftools.parseutil import parse_rangearg
 
 
 def make_pdf(path, n_pages):
@@ -28,6 +29,51 @@ def page_count(path):
 
 def test_pdftools_import():
     from pdftools import pdftools  # noqa: F401
+
+
+# parse_rangearg returns 0-indexed page numbers for 1-indexed input.
+
+def test_parse_rangearg_none():
+    assert parse_rangearg(None, 10) is None
+
+
+def test_parse_rangearg_single_pages():
+    assert sorted(parse_rangearg(["1", "3", "5"], 10)) == [0, 2, 4]
+
+
+def test_parse_rangearg_range():
+    assert sorted(parse_rangearg(["1-3"], 10)) == [0, 1, 2]
+
+
+def test_parse_rangearg_open_start():
+    assert sorted(parse_rangearg(["-3"], 10)) == [0, 1, 2]
+
+
+def test_parse_rangearg_open_stop():
+    assert sorted(parse_rangearg(["8-"], 10)) == [7, 8, 9]
+
+
+def test_parse_rangearg_last_page():
+    # Page == max maps to the last valid index, not out of range.
+    assert parse_rangearg(["10"], 10) == [9]
+
+
+def test_parse_rangearg_clamps_low():
+    # Regression for review item #5: page 0 must clamp to the first index,
+    # not wrap to -1 (the last page).
+    assert parse_rangearg(["0"], 10) == [0]
+
+
+def test_parse_rangearg_clamps_high():
+    # A page beyond the end clamps to the last index.
+    assert parse_rangearg(["99"], 10) == [9]
+
+
+def test_parse_rangearg_invalid_raises():
+    # Regression for review item #5: bad input raises, matching the range
+    # path, instead of silently printing.
+    with pytest.raises(ValueError):
+        parse_rangearg(["abc"], 10)
 
 
 def test_make_pdf_helper(tmp_path):
