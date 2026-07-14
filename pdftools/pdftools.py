@@ -184,7 +184,10 @@ def pdf_split(
 
                     writer.write(outputfile)
 
-        if not outputfile.closed:
+        # Flush the final file if the page count was not a multiple of
+        # stepsize (its last chunk was opened but never written/closed).
+        # outputfile is None for an empty input or an empty sequence.
+        if outputfile is not None and not outputfile.closed:
             writer.write(outputfile)
             outputfile.close()
 

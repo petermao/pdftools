@@ -103,6 +103,35 @@ def test_split_sequence(tmp_path):
     assert page_count(out + "_2.pdf") == 4
 
 
+def test_split_stepsize_non_multiple(tmp_path):
+    # Regression for review item #4: a trailing partial file must be flushed
+    # when the page count is not a multiple of stepsize.
+    src = make_pdf(tmp_path / "src.pdf", 5)
+    out = str(tmp_path / "part")
+    pdftools.pdf_split(src, out, stepsize=2)
+    assert page_count(out + "_1.pdf") == 2
+    assert page_count(out + "_2.pdf") == 2
+    assert page_count(out + "_3.pdf") == 1
+
+
+def test_split_empty_input(tmp_path):
+    # Regression for review item #4: an empty PDF must not raise
+    # AttributeError on the None outputfile trailer.
+    src = make_pdf(tmp_path / "src.pdf", 0)
+    out = str(tmp_path / "part")
+    pdftools.pdf_split(src, out, stepsize=2)
+    assert not os.path.exists(out + "_1.pdf")
+
+
+def test_split_empty_sequence(tmp_path):
+    # Regression for review item #4: an empty sequence must not raise on the
+    # None outputfile trailer.
+    src = make_pdf(tmp_path / "src.pdf", 3)
+    out = str(tmp_path / "part")
+    pdftools.pdf_split(src, out, sequence=[])
+    assert not os.path.exists(out + "_1.pdf")
+
+
 def test_zip(tmp_path):
     a = make_pdf(tmp_path / "a.pdf", 2)
     b = make_pdf(tmp_path / "b.pdf", 2)
