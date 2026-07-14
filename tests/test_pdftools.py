@@ -312,3 +312,43 @@ def test_zip_missing_input_preserves_output(tmp_path, monkeypatch):
     accept(monkeypatch)
     pdftools.pdf_zip(a, missing, out)
     assert page_count(out) == 7
+
+
+# Review item #9: dest/source files must be closed on every path, including
+# the declined in-place overwrite. pdf_add previously closed neither file on
+# that path. Track every handle open() hands out and assert all are closed
+# afterwards (CPython's refcounting would otherwise mask the leak on GC).
+
+def track_open_handles(monkeypatch):
+    real_open = open
+    handles = []
+
+    def tracking_open(*args, **kwargs):
+        f = real_open(*args, **kwargs)
+        handles.append(f)
+        return f
+
+    monkeypatch.setattr("builtins.open", tracking_open)
+    return handles
+
+
+def test_add_declined_inplace_closes_files(tmp_path, monkeypatch):
+    dest = make_pdf(tmp_path / "dest.pdf", 2)
+    src = make_pdf(tmp_path / "src.pdf", 3)
+    monkeypatch.setattr("builtins.input", lambda *a, **k: "n")
+    handles = track_open_handles(monkeypatch)
+    pdftools.pdf_add(dest, src, None, None)  # in-place, declined
+    assert handles  # sanity: files were actually opened
+    assert all(h.closed for h in handles)  # none leaked
+    assert page_count(dest) == 2  # dest untouched
+
+
+def test_insert_declined_inplace_closes_files(tmp_path, monkeypatch):
+    dest = make_pdf(tmp_path / "dest.pdf", 3)
+    src = make_pdf(tmp_path / "src.pdf", 2)
+    monkeypatch.setattr("builtins.input", lambda *a, **k: "n")
+    handles = track_open_handles(monkeypatch)
+    pdftools.pdf_insert(dest, src, output=None)  # in-place, declined
+    assert handles
+    assert all(h.closed for h in handles)
+    assert page_count(dest) == 3

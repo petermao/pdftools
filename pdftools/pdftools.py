@@ -263,46 +263,43 @@ def pdf_insert(
         return
 
     writer = PdfWriter()
-    # read pages from file1
-    destfile = open(dest, "rb")
-    destreader = PdfReader(destfile)
-    for page in destreader.pages:
-        writer.add_page(page)
+    with open(dest, "rb") as destfile, open(source, "rb") as srcfile:
+        # read pages from destination file
+        destreader = PdfReader(destfile)
+        for page in destreader.pages:
+            writer.add_page(page)
 
-    # read pages from file2
-    srcfile = open(source, "rb")
-    srcreader = PdfReader(srcfile)
+        # read pages from source file
+        srcreader = PdfReader(srcfile)
 
-    # if no page numbers are given insert all pages
-    if index is not None:
-        index = limit(index - 1, 0, len(destreader.pages))
-    if pages is None:
-        for i, page in enumerate(srcreader.pages):
-            if index is None:
-                writer.add_page(page)
-            else:
-                writer.insert_page(page, index + i)
-    else:
-        pages = parse_rangearg(pages, len(srcreader.pages))
-        for i, pagenr in enumerate(pages):
-            page = srcreader.pages[pagenr]
-            if index is None:
-                writer.add_page(page)
-            else:
-                writer.insert_page(page, index + i)
+        # if no page numbers are given insert all pages
+        if index is not None:
+            index = limit(index - 1, 0, len(destreader.pages))
+        if pages is None:
+            for i, page in enumerate(srcreader.pages):
+                if index is None:
+                    writer.add_page(page)
+                else:
+                    writer.insert_page(page, index + i)
+        else:
+            pages = parse_rangearg(pages, len(srcreader.pages))
+            for i, pagenr in enumerate(pages):
+                page = srcreader.pages[pagenr]
+                if index is None:
+                    writer.add_page(page)
+                else:
+                    writer.insert_page(page, index + i)
 
-    if output is None:
-        # Write into Temporary File first and then overwrite dest file
-        if overwrite_dlg(dest):
-            tempfile = NamedTemporaryFile(delete=False)
-            writer.write(tempfile)
-            tempfile.close()
-            move(tempfile.name, dest)
-    else:
-        with open(output, "wb") as outfile:
-            writer.write(outfile)
-    destfile.close()
-    srcfile.close()
+        if output is None:
+            # Write into Temporary File first and then overwrite dest file
+            if overwrite_dlg(dest):
+                tempfile = NamedTemporaryFile(delete=False)
+                writer.write(tempfile)
+                tempfile.close()
+                move(tempfile.name, dest)
+        else:
+            with open(output, "wb") as outfile:
+                writer.write(outfile)
 
 
 def pdf_remove(source: str, pages: [str], output: str = None, yes_to_all=False):
@@ -363,38 +360,32 @@ def pdf_add(dest: str, source: str, pages: [str], output: str):
 
     writer = PdfWriter()
 
-    # read pages from destination file
-    destfile = open(dest, "rb")
-    destreader = PdfReader(destfile)
-    for page in destreader.pages:
-        writer.add_page(page)
-
-    # read pages from source file
-    srcfile = open(source, "rb")
-    srcreader = PdfReader(srcfile)
-
-    # if no page numbers are given add all pages from source
-    if pages is None:
-        for i, page in enumerate(srcreader.pages):
-            writer.add_page(page)
-    else:
-        pages = parse_rangearg(pages, len(srcreader.pages))
-        for pagenr in pages:
-            page = srcreader.pages[pagenr]
+    with open(dest, "rb") as destfile, open(source, "rb") as srcfile:
+        # read pages from destination file
+        destreader = PdfReader(destfile)
+        for page in destreader.pages:
             writer.add_page(page)
 
-    if output is None:
-        # Write into Temporary File first and then overwrite dest file
-        if overwrite_dlg(dest):
-            tempfile = NamedTemporaryFile(delete=False)
-            writer.write(tempfile)
-            tempfile.close()
-            destfile.close()
-            srcfile.close()
-            os.remove(dest)
-            move(tempfile.name, dest)
-    else:
-        with open(output, "wb") as outfile:
-            writer.write(outfile)
-            destfile.close()
-            srcfile.close()
+        # read pages from source file
+        srcreader = PdfReader(srcfile)
+
+        # if no page numbers are given add all pages from source
+        if pages is None:
+            for i, page in enumerate(srcreader.pages):
+                writer.add_page(page)
+        else:
+            pages = parse_rangearg(pages, len(srcreader.pages))
+            for pagenr in pages:
+                page = srcreader.pages[pagenr]
+                writer.add_page(page)
+
+        if output is None:
+            # Write into Temporary File first and then overwrite dest file
+            if overwrite_dlg(dest):
+                tempfile = NamedTemporaryFile(delete=False)
+                writer.write(tempfile)
+                tempfile.close()
+                move(tempfile.name, dest)
+        else:
+            with open(output, "wb") as outfile:
+                writer.write(outfile)
