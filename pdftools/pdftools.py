@@ -13,7 +13,7 @@ def overwrite_dlg(filename):
     return False
 
 
-def pdf_merge(inputs: [str], output: str, delete: bool = False):
+def pdf_merge(inputs: list[str], output: str, delete: bool = False):
     """
     Merge multiple Pdf input files in one output file.
     :param inputs: input files
@@ -53,7 +53,7 @@ def pdf_rotate(
     input: str,
     degrees: int = 90,
     counter_clockwise: bool = False,
-    pages: [str] = None,
+    pages: list[str] = None,
     output: str = None,
     force: bool = False,
 ):
@@ -106,7 +106,7 @@ def pdf_rotate(
             os.remove(outfile.name)
 
 
-def pdf_copy(input: str, output: str, pages: [int], force=False):
+def pdf_copy(input: str, output: str, pages: list[int], force=False):
     """
     Copy pages from the input file in a new output file.
     :param input: name of the input pdf file
@@ -137,7 +137,7 @@ def pdf_copy(input: str, output: str, pages: [int], force=False):
 
 
 def pdf_split(
-    input: str, output: str, stepsize: int = 1, sequence: [int] = None
+    input: str, output: str, stepsize: int = 1, sequence: list[int] = None
 ):
     """
     Split the input file in multiple output files
@@ -248,7 +248,7 @@ def pdf_zip(
 def pdf_insert(
     dest: str,
     source: str,
-    pages: [str] = None,
+    pages: list[str] = None,
     index: int = None,
     output: str = None,
 ):
@@ -304,7 +304,7 @@ def pdf_insert(
                 writer.write(outfile)
 
 
-def pdf_remove(source: str, pages: [str], output: str = None, force=False):
+def pdf_remove(source: str, pages: list[str], output: str = None, force=False):
     """
     Remove pages from a PDF source file.
     :param source: pdf source file
@@ -346,7 +346,7 @@ def pdf_remove(source: str, pages: [str], output: str = None, force=False):
             os.remove(outfile.name)
 
 
-def pdf_add(dest: str, source: str, pages: [str], output: str):
+def pdf_add(dest: str, source: str, pages: list[str], output: str):
     """
     Add pages from a source pdf file to an output file. If the output
     file does not exist a new file will be created.
