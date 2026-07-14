@@ -24,7 +24,7 @@ def parse_rangearg(args, max_: int, min_: int=1):
     for arg in args:
         if '-' in arg:
             try:
-                start, stop = arg.split('-', 2)
+                start, stop = arg.split('-', 1)
                 if start == '' and stop == '':
                     raise ValueError("Please supply a valid range expression.")
                 elif start == '':

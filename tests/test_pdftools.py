@@ -76,6 +76,19 @@ def test_parse_rangearg_invalid_raises():
         parse_rangearg(["abc"], 10)
 
 
+def test_parse_rangearg_double_range_raises():
+    # Regression for review item #6: an over-specified range like "1-9-3"
+    # must raise ValueError, not an unpack error masquerading as one.
+    with pytest.raises(ValueError):
+        parse_rangearg(["1-9-3"], 10)
+
+
+def test_parse_rangearg_empty_range_raises():
+    # A bare "-" is not a valid range expression.
+    with pytest.raises(ValueError):
+        parse_rangearg(["-"], 10)
+
+
 def test_make_pdf_helper(tmp_path):
     src = make_pdf(tmp_path / "src.pdf", 3)
     assert page_count(src) == 3
