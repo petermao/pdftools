@@ -280,3 +280,35 @@ def test_overwrite_decline_insert(tmp_path, monkeypatch):
     decline(monkeypatch)
     pdftools.pdf_insert(dest, src, output=out)
     assert page_count(out) == 1
+
+
+# Review item #8: a missing input must not truncate/destroy an existing
+# output file. Inputs are read before the output is opened for writing.
+
+def accept(monkeypatch):
+    monkeypatch.setattr("builtins.input", lambda *a, **k: "y")
+
+
+def test_merge_missing_input_preserves_output(tmp_path, monkeypatch):
+    a = make_pdf(tmp_path / "a.pdf", 2)
+    missing = str(tmp_path / "nope.pdf")
+    out = make_pdf(tmp_path / "out.pdf", 7)  # pre-existing, must survive
+    accept(monkeypatch)  # approve the overwrite; the missing input aborts anyway
+    pdftools.pdf_merge([a, missing], out)
+    assert page_count(out) == 7
+
+
+def test_merge_missing_input_no_output_created(tmp_path):
+    missing = str(tmp_path / "nope.pdf")
+    out = str(tmp_path / "out.pdf")  # does not exist yet
+    pdftools.pdf_merge([missing], out)
+    assert not os.path.exists(out)
+
+
+def test_zip_missing_input_preserves_output(tmp_path, monkeypatch):
+    a = make_pdf(tmp_path / "a.pdf", 2)
+    missing = str(tmp_path / "nope.pdf")
+    out = make_pdf(tmp_path / "out.pdf", 7)
+    accept(monkeypatch)
+    pdftools.pdf_zip(a, missing, out)
+    assert page_count(out) == 7

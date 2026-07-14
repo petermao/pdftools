@@ -25,22 +25,25 @@ def pdf_merge(inputs: [str], output: str, delete: bool = False):
     if os.path.isfile(output) and not overwrite_dlg(output):
         return
 
-    outputfile = open(output, "wb")
+    # Read all inputs before opening (truncating) the output file, so a
+    # missing input does not destroy an existing output.
+    infiles = []
     try:
-        infiles = []
         for filename in inputs:
             f = open(filename, "rb")
+            infiles.append(f)
             reader = PdfReader(f)
             for page in reader.pages:
                 writer.add_page(page)
-            infiles.append(f)
-        writer.write(outputfile)
+        with open(output, "wb") as outputfile:
+            writer.write(outputfile)
     except FileNotFoundError as e:
         print(e.strerror + ": " + e.filename)
+        return
     finally:
-        outputfile.close()
         for f in infiles:
             f.close()
+
     if delete:
         for filename in inputs:
             os.remove(filename)
@@ -206,9 +209,14 @@ def pdf_zip(
     if os.path.isfile(output) and not overwrite_dlg(output):
         return
 
-    outputfile = open(output, "wb")
+    # Read both inputs before opening (truncating) the output file, so a
+    # missing input does not destroy an existing output.
+    infiles = []
     try:
-        f1, f2 = open(input1, "rb"), open(input2, "rb")
+        f1 = open(input1, "rb")
+        infiles.append(f1)
+        f2 = open(input2, "rb")
+        infiles.append(f2)
         r1, r2 = PdfReader(f1), PdfReader(f2)
         writer = PdfWriter()
         pages1 = [page for page in r1.pages]
@@ -221,13 +229,14 @@ def pdf_zip(
             for p1, p2 in zip(pages1, reversed(pages2)):
                 writer.add_page(p1)
                 writer.add_page(p2)
-        writer.write(outputfile)
-        f1.close()
-        f2.close()
+        with open(output, "wb") as outputfile:
+            writer.write(outputfile)
     except FileNotFoundError as e:
         print(e.strerror + ": " + e.filename)
+        return
     finally:
-        outputfile.close()
+        for f in infiles:
+            f.close()
 
     if delete:
         os.remove(input1)
