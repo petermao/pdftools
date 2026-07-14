@@ -76,13 +76,12 @@ def pdf_rotate(
 
     # rotate pages and add to writer
     for i, page in enumerate(reader.pages):
+        writer.add_page(page)
         if pages is None or i in pages:
             if counter_clockwise:
-                writer.add_page(page.rotateCounterClockwise(degrees))
+                writer.pages[i].rotate(-degrees)
             else:
-                writer.add_page(page.rotateClockwise(degrees))
-        else:
-            writer.add_page(page)
+                writer.pages[i].rotate(degrees)
 
     # Open output file or temporary file for writing
     if output is None:
