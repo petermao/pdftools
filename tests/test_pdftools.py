@@ -1,6 +1,159 @@
+"""Round-trip tests for the pdftools operations.
+
+Each test generates a small PDF with a known number of pages, runs an
+operation, and asserts on the resulting page count(s). All tests use fresh
+output paths so the interactive overwrite prompts are never triggered.
+"""
+import os
 
 import pytest
+from pypdf import PdfReader, PdfWriter
+
+from pdftools import pdftools
+
+
+def make_pdf(path, n_pages):
+    """Write an ``n_pages``-page blank PDF to ``path``."""
+    writer = PdfWriter()
+    for _ in range(n_pages):
+        writer.add_blank_page(width=72, height=72)
+    with open(path, "wb") as f:
+        writer.write(f)
+    return str(path)
+
+
+def page_count(path):
+    return len(PdfReader(str(path)).pages)
 
 
 def test_pdftools_import():
-    from pdftools import pdftools
+    from pdftools import pdftools  # noqa: F401
+
+
+def test_make_pdf_helper(tmp_path):
+    src = make_pdf(tmp_path / "src.pdf", 3)
+    assert page_count(src) == 3
+
+
+def test_merge(tmp_path):
+    a = make_pdf(tmp_path / "a.pdf", 2)
+    b = make_pdf(tmp_path / "b.pdf", 3)
+    out = str(tmp_path / "merged.pdf")
+    pdftools.pdf_merge([a, b], out)
+    assert page_count(out) == 5
+
+
+def test_merge_delete_removes_inputs(tmp_path):
+    a = make_pdf(tmp_path / "a.pdf", 1)
+    b = make_pdf(tmp_path / "b.pdf", 1)
+    out = str(tmp_path / "merged.pdf")
+    pdftools.pdf_merge([a, b], out, delete=True)
+    assert page_count(out) == 2
+    assert not os.path.exists(a)
+    assert not os.path.exists(b)
+
+
+def test_copy_pages(tmp_path):
+    src = make_pdf(tmp_path / "src.pdf", 5)
+    out = str(tmp_path / "out.pdf")
+    # copy pages 1-3 (1-indexed range expression)
+    pdftools.pdf_copy(src, out, ["1-3"])
+    assert page_count(out) == 3
+
+
+def test_copy_single_write(tmp_path):
+    # Regression for bug #2: writer.write must run once, not per page.
+    src = make_pdf(tmp_path / "src.pdf", 4)
+    out = str(tmp_path / "out.pdf")
+    pdftools.pdf_copy(src, out, ["1-4"])
+    assert page_count(out) == 4
+
+
+def test_rotate_all_pages(tmp_path):
+    src = make_pdf(tmp_path / "src.pdf", 2)
+    out = str(tmp_path / "out.pdf")
+    pdftools.pdf_rotate(src, degrees=90, output=out)
+    reader = PdfReader(out)
+    assert page_count(out) == 2
+    for page in reader.pages:
+        assert page.get("/Rotate") == 90
+
+
+def test_rotate_counter_clockwise(tmp_path):
+    src = make_pdf(tmp_path / "src.pdf", 1)
+    out = str(tmp_path / "out.pdf")
+    pdftools.pdf_rotate(src, degrees=90, counter_clockwise=True, output=out)
+    reader = PdfReader(out)
+    assert reader.pages[0].get("/Rotate") == -90
+
+
+def test_split_stepsize(tmp_path):
+    src = make_pdf(tmp_path / "src.pdf", 4)
+    out = str(tmp_path / "part")
+    pdftools.pdf_split(src, out, stepsize=2)
+    assert page_count(out + "_1.pdf") == 2
+    assert page_count(out + "_2.pdf") == 2
+
+
+def test_split_sequence(tmp_path):
+    src = make_pdf(tmp_path / "src.pdf", 5)
+    out = str(tmp_path / "part")
+    pdftools.pdf_split(src, out, sequence=[1, 4])
+    assert page_count(out + "_1.pdf") == 1
+    assert page_count(out + "_2.pdf") == 4
+
+
+def test_zip(tmp_path):
+    a = make_pdf(tmp_path / "a.pdf", 2)
+    b = make_pdf(tmp_path / "b.pdf", 2)
+    out = str(tmp_path / "zipped.pdf")
+    pdftools.pdf_zip(a, b, out)
+    assert page_count(out) == 4
+
+
+def test_insert_all_pages_at_end(tmp_path):
+    dest = make_pdf(tmp_path / "dest.pdf", 3)
+    src = make_pdf(tmp_path / "src.pdf", 2)
+    out = str(tmp_path / "out.pdf")
+    pdftools.pdf_insert(dest, src, output=out)
+    assert page_count(out) == 5
+
+
+def test_insert_at_index(tmp_path):
+    # Regression for bug #1: insert_page (not the removed insertPage).
+    dest = make_pdf(tmp_path / "dest.pdf", 3)
+    src = make_pdf(tmp_path / "src.pdf", 2)
+    out = str(tmp_path / "out.pdf")
+    pdftools.pdf_insert(dest, src, index=2, output=out)
+    assert page_count(out) == 5
+
+
+def test_insert_specific_pages_at_index(tmp_path):
+    dest = make_pdf(tmp_path / "dest.pdf", 3)
+    src = make_pdf(tmp_path / "src.pdf", 4)
+    out = str(tmp_path / "out.pdf")
+    pdftools.pdf_insert(dest, src, pages=["1-2"], index=1, output=out)
+    assert page_count(out) == 5
+
+
+def test_remove_pages(tmp_path):
+    src = make_pdf(tmp_path / "src.pdf", 5)
+    out = str(tmp_path / "out.pdf")
+    pdftools.pdf_remove(src, ["2-3"], output=out)
+    assert page_count(out) == 3
+
+
+def test_add_pages(tmp_path):
+    dest = make_pdf(tmp_path / "dest.pdf", 2)
+    src = make_pdf(tmp_path / "src.pdf", 3)
+    out = str(tmp_path / "out.pdf")
+    pdftools.pdf_add(dest, src, ["1-2"], out)
+    assert page_count(out) == 4
+
+
+def test_add_all_pages(tmp_path):
+    dest = make_pdf(tmp_path / "dest.pdf", 2)
+    src = make_pdf(tmp_path / "src.pdf", 3)
+    out = str(tmp_path / "out.pdf")
+    pdftools.pdf_add(dest, src, None, out)
+    assert page_count(out) == 5

@@ -130,9 +130,9 @@ def pdf_copy(input: str, output: str, pages: [int], yes_to_all=False):
         else:
             pages = parse_rangearg(pages, len(reader.pages))
         for pagenr in sorted(pages):
-            page = reader.get_page(pagenr)
+            page = reader.pages[pagenr]
             writer.add_page(page)
-            writer.write(outputfile)
+        writer.write(outputfile)
         outputfile.close()
 
 
@@ -284,15 +284,15 @@ def pdf_insert(
             if index is None:
                 writer.add_page(page)
             else:
-                writer.insertPage(page, index + i)
+                writer.insert_page(page, index + i)
     else:
         pages = parse_rangearg(pages, len(srcreader.pages))
         for i, pagenr in enumerate(pages):
-            page = srcreader.get_page(pagenr)
+            page = srcreader.pages[pagenr]
             if index is None:
                 writer.add_page(page)
             else:
-                writer.insertPage(page, index + i)
+                writer.insert_page(page, index + i)
 
     if output is None:
         # Write into Temporary File first and then overwrite dest file
@@ -350,7 +350,7 @@ def pdf_remove(source: str, pages: [str], output: str = None, yes_to_all=False):
             os.remove(source)
             move(outfile.name, source)
         else:
-            os.remove(outfile)
+            os.remove(outfile.name)
 
 
 def pdf_add(dest: str, source: str, pages: [str], output: str):
@@ -386,7 +386,7 @@ def pdf_add(dest: str, source: str, pages: [str], output: str):
     else:
         pages = parse_rangearg(pages, len(srcreader.pages))
         for pagenr in pages:
-            page = srcreader.get_page(pagenr)
+            page = srcreader.pages[pagenr]
             writer.add_page(page)
 
     if output is None:
