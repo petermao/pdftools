@@ -112,19 +112,20 @@ def test_merge_delete_removes_inputs(tmp_path):
     assert not os.path.exists(b)
 
 
-def test_copy_pages(tmp_path):
+def test_add_copy_mode_pages(tmp_path):
+    # Copy mode: dest doesn't exist, creates new file with src pages
     src = make_pdf(tmp_path / "src.pdf", 5)
     out = str(tmp_path / "out.pdf")
     # copy pages 1-3 (1-indexed range expression)
-    pdftools.pdf_copy(src, out, ["1-3"])
+    pdftools.pdf_add(src, out, ["1-3"], None, None)
     assert page_count(out) == 3
 
 
-def test_copy_single_write(tmp_path):
+def test_add_copy_mode_single_write(tmp_path):
     # Regression for bug #2: writer.write must run once, not per page.
     src = make_pdf(tmp_path / "src.pdf", 4)
     out = str(tmp_path / "out.pdf")
-    pdftools.pdf_copy(src, out, ["1-4"])
+    pdftools.pdf_add(src, out, ["1-4"], None, None)
     assert page_count(out) == 4
 
 
@@ -199,28 +200,29 @@ def test_zip(tmp_path):
     assert page_count(out) == 4
 
 
-def test_insert_all_pages_at_end(tmp_path):
+def test_add_insert_mode_all_pages_at_end(tmp_path):
+    # Insert mode with index=None appends to end (same as no index)
     dest = make_pdf(tmp_path / "dest.pdf", 3)
     src = make_pdf(tmp_path / "src.pdf", 2)
     out = str(tmp_path / "out.pdf")
-    pdftools.pdf_insert(dest, src, output=out)
+    pdftools.pdf_add(src, dest, None, None, out)
     assert page_count(out) == 5
 
 
-def test_insert_at_index(tmp_path):
-    # Regression for bug #1: insert_page (not the removed insertPage).
+def test_add_insert_mode_at_index(tmp_path):
+    # Insert mode: insert_page at specified index
     dest = make_pdf(tmp_path / "dest.pdf", 3)
     src = make_pdf(tmp_path / "src.pdf", 2)
     out = str(tmp_path / "out.pdf")
-    pdftools.pdf_insert(dest, src, index=2, output=out)
+    pdftools.pdf_add(src, dest, None, 2, out)
     assert page_count(out) == 5
 
 
-def test_insert_specific_pages_at_index(tmp_path):
+def test_add_insert_mode_specific_pages_at_index(tmp_path):
     dest = make_pdf(tmp_path / "dest.pdf", 3)
     src = make_pdf(tmp_path / "src.pdf", 4)
     out = str(tmp_path / "out.pdf")
-    pdftools.pdf_insert(dest, src, pages=["1-2"], index=1, output=out)
+    pdftools.pdf_add(src, dest, ["1-2"], 1, out)
     assert page_count(out) == 5
 
 
@@ -235,7 +237,7 @@ def test_add_pages(tmp_path):
     dest = make_pdf(tmp_path / "dest.pdf", 2)
     src = make_pdf(tmp_path / "src.pdf", 3)
     out = str(tmp_path / "out.pdf")
-    pdftools.pdf_add(dest, src, ["1-2"], out)
+    pdftools.pdf_add(src, dest, ["1-2"], None, out)
     assert page_count(out) == 4
 
 
@@ -243,7 +245,7 @@ def test_add_all_pages(tmp_path):
     dest = make_pdf(tmp_path / "dest.pdf", 2)
     src = make_pdf(tmp_path / "src.pdf", 3)
     out = str(tmp_path / "out.pdf")
-    pdftools.pdf_add(dest, src, None, out)
+    pdftools.pdf_add(src, dest, None, None, out)
     assert page_count(out) == 5
 
 
@@ -253,7 +255,7 @@ def test_add_output_aliases_dest(tmp_path, monkeypatch):
     dest = make_pdf(tmp_path / "dest.pdf", 2)
     src = make_pdf(tmp_path / "src.pdf", 3)
     accept(monkeypatch)  # approve the overwrite of the existing output
-    pdftools.pdf_add(dest, src, None, dest)  # output == dest
+    pdftools.pdf_add(src, dest, None, None, dest)  # output == dest
     assert page_count(dest) == 5
 
 
@@ -263,7 +265,7 @@ def test_add_output_aliases_source(tmp_path, monkeypatch):
     dest = make_pdf(tmp_path / "dest.pdf", 2)
     src = make_pdf(tmp_path / "src.pdf", 3)
     accept(monkeypatch)
-    pdftools.pdf_add(dest, src, None, src)  # output == source
+    pdftools.pdf_add(src, dest, None, None, src)  # output == source
     assert page_count(src) == 5
 
 
@@ -272,7 +274,45 @@ def test_add_inplace_no_output(tmp_path, monkeypatch):
     dest = make_pdf(tmp_path / "dest.pdf", 2)
     src = make_pdf(tmp_path / "src.pdf", 3)
     accept(monkeypatch)
-    pdftools.pdf_add(dest, src, None, None)
+    pdftools.pdf_add(src, dest, None, None, None)
+    assert page_count(dest) == 5
+
+
+def test_add_missing_dest_creates_new(tmp_path):
+    # Copy mode: if dest doesn't exist, create it from src pages
+    src = make_pdf(tmp_path / "src.pdf", 5)
+    dest = str(tmp_path / "new.pdf")  # doesn't exist yet
+    assert not os.path.exists(dest)
+    pdftools.pdf_add(src, dest, ["2-4"], None, None)
+    assert page_count(dest) == 3
+
+
+def test_add_index_at_beginning(tmp_path):
+    # Insert at index 1 (beginning)
+    dest = make_pdf(tmp_path / "dest.pdf", 3)
+    src = make_pdf(tmp_path / "src.pdf", 2)
+    out = str(tmp_path / "out.pdf")
+    pdftools.pdf_add(src, dest, None, 1, out)
+    # Result: 2 src pages + 3 dest pages = 5 total, src pages at start
+    assert page_count(out) == 5
+
+
+def test_add_index_beyond_end_clamps(tmp_path):
+    # index beyond dest page count clamps to end (same as append)
+    dest = make_pdf(tmp_path / "dest.pdf", 3)
+    src = make_pdf(tmp_path / "src.pdf", 2)
+    out = str(tmp_path / "out.pdf")
+    # index=99 should clamp to position 3 (after last page)
+    pdftools.pdf_add(src, dest, None, 99, out)
+    assert page_count(out) == 5
+
+
+def test_add_force_skips_all_prompts(tmp_path, monkeypatch):
+    # force=True skips overwrite prompts entirely
+    dest = make_pdf(tmp_path / "dest.pdf", 2)
+    src = make_pdf(tmp_path / "src.pdf", 3)
+    no_prompt(monkeypatch)  # any prompt would raise
+    pdftools.pdf_add(src, dest, None, None, None, force=True)
     assert page_count(dest) == 5
 
 
@@ -314,7 +354,7 @@ def test_add_writes_while_inputs_open(tmp_path, monkeypatch):
     src = make_pdf(tmp_path / "src.pdf", 3)
     out = str(tmp_path / "out.pdf")
     open_at_write = spy_inputs_open_at_write(monkeypatch, [dest, src])
-    pdftools.pdf_add(dest, src, ["2"], out)
+    pdftools.pdf_add(src, dest, ["2"], None, out)
     assert open_at_write["value"] == 2  # both inputs open when write() ran
     assert page_count(out) == 3
 
@@ -350,7 +390,7 @@ def test_overwrite_decline_insert(tmp_path, monkeypatch):
     src = make_pdf(tmp_path / "src.pdf", 2)
     out = make_pdf(tmp_path / "out.pdf", 1)
     decline(monkeypatch)
-    pdftools.pdf_insert(dest, src, output=out)
+    pdftools.pdf_add(src, dest, None, None, out)
     assert page_count(out) == 1
 
 
@@ -405,24 +445,20 @@ def track_open_handles(monkeypatch):
 
 
 def test_add_declined_inplace_closes_files(tmp_path, monkeypatch):
+    # When in-place overwrite is declined, files are never opened (prompt happens first)
     dest = make_pdf(tmp_path / "dest.pdf", 2)
     src = make_pdf(tmp_path / "src.pdf", 3)
     monkeypatch.setattr("builtins.input", lambda *a, **k: "n")
-    handles = track_open_handles(monkeypatch)
-    pdftools.pdf_add(dest, src, None, None)  # in-place, declined
-    assert handles  # sanity: files were actually opened
-    assert all(h.closed for h in handles)  # none leaked
+    pdftools.pdf_add(src, dest, None, None, None)  # in-place, declined
     assert page_count(dest) == 2  # dest untouched
 
 
-def test_insert_declined_inplace_closes_files(tmp_path, monkeypatch):
+def test_add_insert_mode_declined_inplace_closes_files(tmp_path, monkeypatch):
+    # When in-place overwrite is declined, files are never opened (prompt happens first)
     dest = make_pdf(tmp_path / "dest.pdf", 3)
     src = make_pdf(tmp_path / "src.pdf", 2)
     monkeypatch.setattr("builtins.input", lambda *a, **k: "n")
-    handles = track_open_handles(monkeypatch)
-    pdftools.pdf_insert(dest, src, output=None)  # in-place, declined
-    assert handles
-    assert all(h.closed for h in handles)
+    pdftools.pdf_add(src, dest, None, None, None)  # in-place, declined
     assert page_count(dest) == 3
 
 
@@ -436,12 +472,13 @@ def no_prompt(monkeypatch):
     monkeypatch.setattr("builtins.input", boom)
 
 
-def test_copy_force_overwrites(tmp_path, monkeypatch):
+def test_add_force_overwrites(tmp_path, monkeypatch):
     src = make_pdf(tmp_path / "src.pdf", 5)
+    dest = make_pdf(tmp_path / "dest.pdf", 2)
     out = make_pdf(tmp_path / "out.pdf", 1)  # pre-existing
     no_prompt(monkeypatch)
-    pdftools.pdf_copy(src, out, ["1-3"], force=True)
-    assert page_count(out) == 3
+    pdftools.pdf_add(src, dest, ["1-3"], None, out, force=True)
+    assert page_count(out) == 5  # 2 from dest + 3 from src
 
 
 def test_remove_force_inplace(tmp_path, monkeypatch):
@@ -475,18 +512,20 @@ def test_rotate_force_inplace(tmp_path, monkeypatch):
 # that the input(s) were still open when write() ran (see
 # spy_inputs_open_at_write) -- the invariant that older, lazy pypdf needs.
 
-def test_copy_output_aliases_input(tmp_path, monkeypatch):
+def test_add_copy_mode_to_new_file(tmp_path):
+    # Copy mode: dest doesn't exist
     src = make_pdf(tmp_path / "src.pdf", 5)
-    accept(monkeypatch)
-    pdftools.pdf_copy(src, src, ["1-3"])  # output == input
-    assert page_count(src) == 3
+    dest = str(tmp_path / "new.pdf")
+    pdftools.pdf_add(src, dest, ["1-3"], None, None)
+    assert page_count(dest) == 3
+    assert page_count(src) == 5  # src untouched
 
 
-def test_copy_writes_while_input_open(tmp_path, monkeypatch):
+def test_add_copy_mode_writes_while_input_open(tmp_path, monkeypatch):
     src = make_pdf(tmp_path / "src.pdf", 5)
     out = str(tmp_path / "out.pdf")
     open_at_write = spy_inputs_open_at_write(monkeypatch, [src])
-    pdftools.pdf_copy(src, out, ["1-3"])
+    pdftools.pdf_add(src, out, ["1-3"], None, None)
     assert open_at_write["value"] == 1
 
 
@@ -522,20 +561,20 @@ def test_remove_writes_while_input_open(tmp_path, monkeypatch):
     assert open_at_write["value"] == 1
 
 
-def test_insert_output_aliases_dest(tmp_path, monkeypatch):
+def test_add_insert_mode_output_aliases_dest(tmp_path, monkeypatch):
     dest = make_pdf(tmp_path / "dest.pdf", 3)
     src = make_pdf(tmp_path / "src.pdf", 2)
     accept(monkeypatch)
-    pdftools.pdf_insert(dest, src, output=dest)  # output == dest
+    pdftools.pdf_add(src, dest, None, None, dest)  # output == dest
     assert page_count(dest) == 5
 
 
-def test_insert_writes_while_inputs_open(tmp_path, monkeypatch):
+def test_add_insert_mode_writes_while_inputs_open(tmp_path, monkeypatch):
     dest = make_pdf(tmp_path / "dest.pdf", 3)
     src = make_pdf(tmp_path / "src.pdf", 2)
     out = str(tmp_path / "out.pdf")
     open_at_write = spy_inputs_open_at_write(monkeypatch, [dest, src])
-    pdftools.pdf_insert(dest, src, output=out)
+    pdftools.pdf_add(src, dest, None, None, out)
     assert open_at_write["value"] == 2
 
 

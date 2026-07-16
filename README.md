@@ -28,6 +28,16 @@ On OSX, I had to go into `~/Library/Python/<python-version>/lib/python/site-pack
 *pdftools* adds some scripts to your existing Python installation that can be called via the command line.
 The description for each script is listed below.
 
+### Migration from v2.1
+
+**Breaking change:** The `copy` and `insert` commands have been consolidated into `add`:
+
+- `pdftools copy src.pdf out.pdf -p 1-3` → `pdftools add src.pdf out.pdf -p 1-3`
+
+- `pdftools insert dest.pdf src.pdf -p 1-3 -i 2` → `pdftools add src.pdf dest.pdf -p 1-3 -i 2`
+
+- `pdftools add dest.pdf src.pdf -p 1-3` → `pdftools add src.pdf dest.pdf -p 1-3` (**note: argument order reversed**)
+
 **Separating list options from positional arguments.** Options that take a
 list of values, such as `-p`/`--pages` or `-q`/`--sequence`, greedily consume
 every argument that follows them. If you place one of these options *before* a
@@ -36,13 +46,13 @@ the command fails with a "following arguments are required" error. Use `--` to
 mark the end of the option's values, for example:
 
 ```
-pdftools add -p 1-3 -- dest.pdf src.pdf
+pdftools add -p 1-3 -- src.pdf dest.pdf
 ```
 
 Placing the positional arguments first avoids the problem entirely:
 
 ```
-pdftools add dest.pdf src.pdf -p 1-3
+pdftools add src.pdf dest.pdf -p 1-3
 ```
 
 ### pdftools
@@ -59,9 +69,7 @@ optional arguments:
 
 Sub-commands:
   <command>
-    add          Add pages from a source file to an output PDF file
-    copy         Copy specific pages of a PDF file in a new file
-    insert       Insert pages of one file into another
+    add          Add pages from a source file to a destination PDF file
     merge        Merge the pages of multiple input files into one output file
     remove       Remove pages from a PDF file
     rotate       Rotate the pages of a PDF files by 90 degrees
@@ -72,89 +80,53 @@ Sub-commands:
 
 ### Add
 
-```
-usage: pdftools add [-h] [-p PAGES [PAGES ...]] [-o OUTPUT] dest src
-
-Add pages from a source file to an output PDF file
-
-positional arguments:
-  dest                  Destination PDF file
-  src                   PDF source file
-
-optional arguments:
-  -h, --help            show this help message and exit
-  -p PAGES [PAGES ...], --pages PAGES [PAGES ...]
-                        list of pages to add to the output. Examples: 5; 1-9;
-                        1-; -9 (default: None)
-  -o OUTPUT, --output OUTPUT
-                        Name of the output file. If None, the `dest` file will
-                        be overwritten (default: None)
-
-note: options that take a list of values (e.g. -p/--pages) will consume any
-file names that follow them. If you place such an option before a positional
-argument like `src` or `dest`, separate them with `--`, for example: pdftools
-add -p 1-3 -- dest.pdf src.pdf
-```
-
-### Copy
+Add pages from a source PDF to a destination PDF. If the destination doesn't exist,
+it will be created. Pages can be inserted at any position, or appended to the end.
 
 ```
-usage: pdftools copy [-h] [-f] [-p PAGES [PAGES ...]] [-o OUTPUT] src
+usage: pdftools add [-h] [-p PAGES [PAGES ...]] [-i INDEX] [-o OUTPUT] [-f]
+                    src dest
 
-Copy specific pages of a PDF file in a new file
-
-positional arguments:
-  src                   Source PDF containing pages to copy
-
-options:
-  -h, --help            show this help message and exit
-  -f, --force           Caution!! Answers "Yes" to all overwrite queries.
-                        (default: False)
-  -p PAGES [PAGES ...], --pages PAGES [PAGES ...]
-                        list of pages to copy in the new file. Examples: "5 8
-                        10": Pages 5, 8, 10; "1-9": Pages 1 to 9; "5-": Pages
-                        from 5 to last page; "-9": Pages from beginning to 9
-                        (default: 1)
-  -o OUTPUT, --output OUTPUT
-                        Name of the output file. If None, the `dest` file will
-                        be overwritten (default: None)
-
-note: options that take a list of values (e.g. -p/--pages) will consume any
-file names that follow them. If you place such an option before a positional
-argument like `src` or `dest`, separate them with `--`, for example: pdftools
-add -p 1-3 -- dest.pdf src.pdf
-```
-
-### Insert
-
-```
-usage: pdftools insert [-h] [-p PAGES [PAGES ...]] [-i INDEX] [-o OUTPUT]
-                       dest src
-
-Insert pages of one file into another
-
-positional arguments:
-  dest                  Destination PDF file
+Positional arguments:
   src                   Source PDF file
+  dest                  Destination PDF file (created if it doesn't exist)
 
-options:
+Options:
   -h, --help            show this help message and exit
   -p PAGES [PAGES ...], --pages PAGES [PAGES ...]
-                        List of page numbers (start with 1) which will be
-                        inserted. If None, all pages will be inserted
-                        (default). Examples: 5; 1-9; 1-; -9 (default: None)
+                        Pages from source to add. Examples: 5; 1-9; 1-; -9
+                        (default: all pages)
   -i INDEX, --index INDEX
-                        Page number (1-indexed) of destination file where the
-                        pages will be inserted. If None they will be added at
-                        the end of the file (default: None)
+                        1-indexed position in dest where pages will be inserted.
+                        If omitted, pages are appended to the end. (default: None)
   -o OUTPUT, --output OUTPUT
-                        Name of the output file. If None, the `dest` file will
-                        be overwritten (default: None)
+                        Output file. If omitted, dest is overwritten in-place.
+                        (default: None)
+  -f, --force           Skip all overwrite confirmation prompts (default: False)
 
 note: options that take a list of values (e.g. -p/--pages) will consume any
 file names that follow them. If you place such an option before a positional
-argument like `src` or `dest`, separate them with `--`, for example: pdftools
-add -p 1-3 -- dest.pdf src.pdf
+argument like `src` or `dest`, separate them with `--`, for example:
+pdftools add -p 1-3 -- src.pdf dest.pdf
+```
+
+**Examples:**
+
+```bash
+# Create a new file with pages 1-3 from source
+pdftools add src.pdf out.pdf -p 1-3
+
+# Append all pages from src to dest (overwrite dest)
+pdftools add src.pdf dest.pdf
+
+# Insert pages 2-5 from src at position 3 in dest
+pdftools add src.pdf dest.pdf -p 2-5 -i 3
+
+# Write to a different output file
+pdftools add src.pdf dest.pdf -p 1-3 -o combined.pdf
+
+# Force overwrite without prompting
+pdftools add src.pdf dest.pdf -f
 ```
 
 ### Remove

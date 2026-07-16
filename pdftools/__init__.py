@@ -17,7 +17,6 @@ from .pdftools import (
     pdf_rotate,
     pdf_split,
     pdf_zip,
-    pdf_insert,
     pdf_remove,
     pdf_add,
 )
