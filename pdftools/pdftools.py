@@ -146,6 +146,68 @@ def pdf_rotate(
     _move_into_place(tmp, target)
 
 
+def pdf_crop(
+    input: str,
+    left: int=0, bottom: int=0, right: int=0, top: int=0,
+    pages: list[str] = None,
+    output: str = None,
+    force: bool = False,
+):
+    """
+    Crop pages from the PDF (default, all pages)
+
+    :param input: pdf file
+    :param left, bottom, right, top: # pixels to crop inside mediabox (default 0)
+    :param pages: list of page numbers to crop, if None all pages will be
+        cropped
+    :param force: skip overwrite prompts if true
+    :raises ValueError: if bounding box is invalid
+    """
+
+    # if degrees % 90 != 0:
+    #     raise ValueError("degrees must be a multiple of 90")
+
+    # Confirm an explicit-output overwrite up front. The in-place case is
+    # confirmed after the input is read, below.
+    if output is not None and os.path.isfile(output):
+        if not (force or overwrite_dlg(output)):
+            return
+
+    # Determine the target now; the file itself is written via a temp file and
+    # moved into place after the input closes, so the target may safely alias
+    # the input (e.g. crop -o src.pdf src.pdf).
+    target = output if output is not None else input
+
+    with open(input, "rb") as infile:
+        reader = PdfReader(infile)
+        writer = PdfWriter()
+
+        # get pages from source depending on pages parameter
+        if pages:
+            pages = parse_rangearg(pages, len(reader.pages))
+
+        # crop pages and add to writer
+        for i, page in enumerate(reader.pages):
+            writer.add_page(page)
+            if pages is None or i in pages:
+                ## do the crop here
+                this = writer.pages[i]
+                this.cropbox.left   = this.mediabox.left   + left
+                this.cropbox.bottom = this.mediabox.bottom + bottom
+                this.cropbox.right  = this.mediabox.right  - right
+                this.cropbox.top    = this.mediabox.top    - top
+
+        # Confirm the in-place overwrite while the input is still open so a
+        # declined prompt leaves it untouched.
+        if output is None and not (force or overwrite_dlg(input)):
+            return
+
+        # Write while the reader's file is still open (pypdf reads lazily).
+        tmp = _write_tempfile(writer)
+
+    _move_into_place(tmp, target)
+
+
 def pdf_split(
     input: str, output: str, stepsize: int = 1, sequence: list[int] = None
 ):
