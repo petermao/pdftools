@@ -201,6 +201,61 @@ def main():
         help="Output filename. If None, the source file will be overwritten",
     )
 
+    # Label
+    # --------------------------------------------
+    parser_label = SUBPARSERS.add_parser(
+        "label",
+        help="Set page labels (numbering style) for a PDF file",
+        description="Set page labels for a range of pages. Page labels control the "
+                    "human-facing page identifiers shown in PDF viewers. The label "
+                    "range starts at --start-page and continues to the end. Run "
+                    "multiple times to create different sections (roman front matter, "
+                    "decimal body, etc.); earlier ranges are preserved.",
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+    )
+    parser_label.add_argument("src", type=str, help="Source PDF file")
+    parser_label.add_argument(
+        "-s",
+        "--start-page",
+        type=int,
+        default=1,
+        help="First page of the labeled section (1-indexed)",
+    )
+    parser_label.add_argument(
+        "--style",
+        type=str,
+        choices=["decimal", "roman", "roman-lower", "ROMAN", "roman-upper",
+                 "letters", "letters-lower", "LETTERS", "letters-upper"],
+        default=None,
+        help="Numbering style for page labels",
+    )
+    parser_label.add_argument(
+        "--prefix",
+        type=str,
+        default=None,
+        help="String prefix for labels (e.g., 'A-' or 'Chapter ')",
+    )
+    parser_label.add_argument(
+        "-n",
+        "--number",
+        type=int,
+        default=1,
+        help="Numeric value of the first label in the range",
+    )
+    parser_label.add_argument(
+        "-o",
+        "--output",
+        type=str,
+        default=None,
+        help="Output filename. If None, the source file will be overwritten",
+    )
+    parser_label.add_argument(
+        "-f",
+        "--force",
+        action="store_true",
+        help='Caution!! Answers "Yes" to all overwrite queries.',
+    )
+
     # Split
     # --------------------------------------------
     parser_split = SUBPARSERS.add_parser(
@@ -290,6 +345,10 @@ def main():
         from pdftools.pdftools import pdf_crop
 
         pdf_crop(ARGS.src, ARGS.left, ARGS.bottom, ARGS.right, ARGS.top, ARGS.pages, ARGS.output, ARGS.force)
+    elif ARGS.command == "label":
+        from pdftools.pdftools import pdf_label
+
+        pdf_label(ARGS.src, ARGS.start_page, ARGS.style, ARGS.prefix, ARGS.number, ARGS.output, ARGS.force)
     elif ARGS.command == "split":
         from pdftools.pdftools import pdf_split
 

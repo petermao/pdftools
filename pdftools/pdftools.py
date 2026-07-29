@@ -5,6 +5,20 @@ from pypdf import PdfReader, PdfWriter
 from pdftools.parseutil import parse_rangearg, limit
 
 
+# Map friendly style names to pypdf PageLabelStyle codes
+LABEL_STYLES = {
+    "decimal": "/D",
+    "roman": "/r",
+    "roman-lower": "/r",
+    "ROMAN": "/R",
+    "roman-upper": "/R",
+    "letters": "/a",
+    "letters-lower": "/a",
+    "LETTERS": "/A",
+    "letters-upper": "/A",
+}
+
+
 def overwrite_dlg(filename):
     ans = input("Overwrite file '%s'? Yes/No [Y/n]: " % filename).lower()
     if ans in ["y", ""]:
@@ -205,6 +219,82 @@ def pdf_crop(
         # Write while the reader's file is still open (pypdf reads lazily).
         tmp = _write_tempfile(writer)
 
+    _move_into_place(tmp, target)
+
+
+def pdf_label(
+    input: str,
+    start_page: int = 1,
+    style: str = None,
+    prefix: str = None,
+    start: int = 1,
+    output: str = None,
+    force: bool = False,
+):
+    """
+    Set page labels for a range of pages in a PDF file.
+
+    Page labels are the human-facing page identifiers shown in PDF viewers
+    (e.g., i, ii, iii for front matter, then 1, 2, 3 for body content).
+    The labeled range starts at start_page and continues to the end of the
+    document. To create multiple sections, run the command multiple times;
+    earlier label ranges are preserved.
+
+    :param input: pdf file
+    :param start_page: 1-indexed first page of the labeled section (default: 1)
+    :param style: numbering style - one of: decimal, roman, ROMAN, letters, LETTERS
+    :param prefix: string prefix for labels (e.g., "A-")
+    :param start: numeric value of the first label in the range (default: 1)
+    :param output: output file (default: overwrite input in-place)
+    :param force: skip overwrite prompts if true
+    :raises ValueError: if both style and prefix are None, or if style is invalid
+    """
+    # Validate that at least style or prefix is provided
+    if style is None and prefix is None:
+        raise ValueError("At least one of 'style' or 'prefix' must be provided")
+
+    # Map friendly style name to pypdf code
+    style_code = None
+    if style is not None:
+        if style not in LABEL_STYLES:
+            raise ValueError(
+                f"Invalid style '{style}'. Must be one of: {', '.join(LABEL_STYLES.keys())}"
+            )
+        style_code = LABEL_STYLES[style]
+
+    # Check if input file exists
+    if not os.path.isfile(input):
+        print(f"Error: Input file '{input}' does not exist.")
+        return
+
+    # Confirm an explicit-output overwrite up front. The in-place case is
+    # confirmed after the input is read, below.
+    if output is not None and os.path.isfile(output):
+        if not (force or overwrite_dlg(output)):
+            return
+
+    # Determine the target now; the file itself is written via a temp file and
+    # moved into place after the input is consumed by clone_from.
+    target = output if output is not None else input
+
+    # clone_from reads eagerly, so no open handle to manage
+    reader_len = len(PdfReader(input).pages)
+    writer = PdfWriter(clone_from=input)
+
+    # Convert 1-indexed start_page to 0-indexed, clamped to valid range
+    from_idx = limit(start_page - 1, 0, reader_len - 1)
+
+    # Set the label range from start_page to end of document
+    writer.set_page_label(
+        from_idx, reader_len - 1, style=style_code, prefix=prefix, start=start
+    )
+
+    # Confirm the in-place overwrite after reading input
+    if output is None and not (force or overwrite_dlg(input)):
+        return
+
+    # Write to temp file then move into place
+    tmp = _write_tempfile(writer)
     _move_into_place(tmp, target)
 
 
