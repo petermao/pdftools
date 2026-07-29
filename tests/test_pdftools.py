@@ -629,3 +629,163 @@ def test_zip_delete_keeps_output_alias(tmp_path, monkeypatch):
     pdftools.pdf_zip(a, b, a, delete=True)  # output == a
     assert page_count(a) == 4
     assert not os.path.exists(b)
+
+
+# Crop tests
+# --------------------------------------------
+
+def make_pdf_with_size(path, width, height):
+    """Create a PDF with specific dimensions."""
+    writer = PdfWriter()
+    writer.add_blank_page(width=width, height=height)
+    with open(path, "wb") as f:
+        writer.write(f)
+    return str(path)
+
+
+def get_cropbox(path):
+    """Get the cropbox of the first page."""
+    reader = PdfReader(str(path))
+    return reader.pages[0].cropbox
+
+
+def test_crop_basic(tmp_path):
+    # Crop 10 pixels from each side of a 200x300 page
+    src = make_pdf_with_size(tmp_path / "src.pdf", 200, 300)
+    out = str(tmp_path / "out.pdf")
+    pdftools.pdf_crop(src, left=10, bottom=10, right=10, top=10, output=out, force=True)
+    cropbox = get_cropbox(out)
+    assert cropbox.left == 10
+    assert cropbox.bottom == 10
+    assert cropbox.right == 190
+    assert cropbox.top == 290
+    assert cropbox.width == 180
+    assert cropbox.height == 280
+
+
+def test_crop_one_side(tmp_path):
+    # Crop only from left
+    src = make_pdf_with_size(tmp_path / "src.pdf", 200, 300)
+    out = str(tmp_path / "out.pdf")
+    pdftools.pdf_crop(src, left=20, output=out, force=True)
+    cropbox = get_cropbox(out)
+    assert cropbox.left == 20
+    assert cropbox.right == 200
+    assert cropbox.width == 180
+
+
+def test_crop_zeros_resets_to_mediabox(tmp_path):
+    # Cropping with all zeros should set cropbox to mediabox
+    src = make_pdf_with_size(tmp_path / "src.pdf", 200, 300)
+    out = str(tmp_path / "out.pdf")
+    pdftools.pdf_crop(src, left=0, bottom=0, right=0, top=0, output=out, force=True)
+    reader = PdfReader(out)
+    page = reader.pages[0]
+    assert page.cropbox.left == page.mediabox.left
+    assert page.cropbox.bottom == page.mediabox.bottom
+    assert page.cropbox.right == page.mediabox.right
+    assert page.cropbox.top == page.mediabox.top
+
+
+def test_crop_specific_pages(tmp_path):
+    # Create 3-page PDF and crop only page 2
+    writer = PdfWriter()
+    for _ in range(3):
+        writer.add_blank_page(width=200, height=300)
+    src = str(tmp_path / "src.pdf")
+    with open(src, "wb") as f:
+        writer.write(f)
+
+    out = str(tmp_path / "out.pdf")
+    pdftools.pdf_crop(src, left=10, pages=["2"], output=out, force=True)
+
+    reader = PdfReader(out)
+    # Page 1 (index 0) should be uncropped
+    assert reader.pages[0].cropbox.left == 0
+    # Page 2 (index 1) should be cropped
+    assert reader.pages[1].cropbox.left == 10
+    # Page 3 (index 2) should be uncropped
+    assert reader.pages[2].cropbox.left == 0
+
+
+def test_crop_page_range(tmp_path):
+    # Create 4-page PDF and crop pages 2-3
+    writer = PdfWriter()
+    for _ in range(4):
+        writer.add_blank_page(width=200, height=300)
+    src = str(tmp_path / "src.pdf")
+    with open(src, "wb") as f:
+        writer.write(f)
+
+    out = str(tmp_path / "out.pdf")
+    pdftools.pdf_crop(src, left=10, pages=["2-3"], output=out, force=True)
+
+    reader = PdfReader(out)
+    assert reader.pages[0].cropbox.left == 0  # page 1 uncropped
+    assert reader.pages[1].cropbox.left == 10  # page 2 cropped
+    assert reader.pages[2].cropbox.left == 10  # page 3 cropped
+    assert reader.pages[3].cropbox.left == 0  # page 4 uncropped
+
+
+def test_crop_negative_values_raises(tmp_path):
+    src = make_pdf_with_size(tmp_path / "src.pdf", 200, 300)
+    out = str(tmp_path / "out.pdf")
+    with pytest.raises(ValueError, match="Crop values must be non-negative"):
+        pdftools.pdf_crop(src, left=-10, output=out, force=True)
+
+
+def test_crop_too_large_horizontal_raises(tmp_path):
+    # left + right >= width should raise
+    src = make_pdf_with_size(tmp_path / "src.pdf", 200, 300)
+    out = str(tmp_path / "out.pdf")
+    with pytest.raises(ValueError, match="left.*right.*page width"):
+        pdftools.pdf_crop(src, left=150, right=60, output=out, force=True)
+
+
+def test_crop_too_large_vertical_raises(tmp_path):
+    # bottom + top >= height should raise
+    src = make_pdf_with_size(tmp_path / "src.pdf", 200, 300)
+    out = str(tmp_path / "out.pdf")
+    with pytest.raises(ValueError, match="bottom.*top.*page height"):
+        pdftools.pdf_crop(src, bottom=200, top=150, output=out, force=True)
+
+
+def test_crop_exact_dimensions_raises(tmp_path):
+    # Cropping exactly to zero should raise
+    src = make_pdf_with_size(tmp_path / "src.pdf", 200, 300)
+    out = str(tmp_path / "out.pdf")
+    with pytest.raises(ValueError):
+        pdftools.pdf_crop(src, left=100, right=100, output=out, force=True)
+
+
+def test_crop_force_inplace(tmp_path, monkeypatch):
+    src = make_pdf_with_size(tmp_path / "src.pdf", 200, 300)
+    no_prompt(monkeypatch)
+    pdftools.pdf_crop(src, left=10, force=True)
+    cropbox = get_cropbox(src)
+    assert cropbox.left == 10
+
+
+def test_crop_overwrite_decline(tmp_path, monkeypatch):
+    src = make_pdf_with_size(tmp_path / "src.pdf", 200, 300)
+    out = make_pdf_with_size(tmp_path / "out.pdf", 100, 100)
+    decline(monkeypatch)
+    pdftools.pdf_crop(src, left=10, output=out)
+    # Output should be unchanged (original 100x100)
+    cropbox = get_cropbox(out)
+    assert cropbox.width == 100
+
+
+def test_crop_output_aliases_input(tmp_path, monkeypatch):
+    src = make_pdf_with_size(tmp_path / "src.pdf", 200, 300)
+    accept(monkeypatch)
+    pdftools.pdf_crop(src, left=10, output=src)
+    cropbox = get_cropbox(src)
+    assert cropbox.left == 10
+
+
+def test_crop_missing_input(tmp_path):
+    missing = str(tmp_path / "nope.pdf")
+    out = str(tmp_path / "out.pdf")
+    pdftools.pdf_crop(missing, left=10, output=out)
+    assert not os.path.exists(out)

@@ -156,6 +156,51 @@ def main():
         help="Output filename. If None, the source file will be overwritten",
     )
 
+    # Rotate
+    # --------------------------------------------
+    parser_crop = SUBPARSERS.add_parser(
+        "crop",
+        help="Crop the pages of a PDF file by pixels wrt mediabox",
+        description="Crop the pages of a PDF file by pixels wrt mediabox",
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+        epilog=SEPARATOR_EPILOG,
+    )
+    parser_crop.add_argument("src", type=str, default=None, help="Source file")
+    parser_crop.add_argument(
+        "-l", "--left",
+        default=0, type=int,
+        help="Pixels to crop inside the left edge of the mediabox (default 0).")
+    parser_crop.add_argument(
+        "-b", "--bottom",
+        default=0, type=int,
+        help="Pixels to crop inside the bottom edge of the mediabox (default 0).")
+    parser_crop.add_argument(
+        "-r", "--right",
+        default=0, type=int,
+        help="Pixels to crop inside the right edge of the mediabox (default 0).")
+    parser_crop.add_argument(
+        "-t", "--top",
+        default=0, type=int,
+        help="Pixels to crop inside the top edge of the mediabox (default 0).")
+    parser_crop.add_argument(
+        "-f", "--force",
+        action="store_true",
+        help='Caution!! Answers "Yes" to all overwrite queries.')
+    parser_crop.add_argument(
+        "-p",
+        "--pages",
+        nargs="+",
+        default=None,
+        help="List of page numbers which will be cropped. If None, all pages will be cropped. Examples: 5; 1-9; 1-; -9",
+    )
+    parser_crop.add_argument(
+        "-o",
+        "--output",
+        type=str,
+        default=None,
+        help="Output filename. If None, the source file will be overwritten",
+    )
+
     # Split
     # --------------------------------------------
     parser_split = SUBPARSERS.add_parser(
@@ -208,12 +253,12 @@ def main():
     parser_zip.add_argument(
         "-d", "--delete", action="store_true", help="Delete source files after merge"
     )
-    # revert
+    # reverse
     parser_zip.add_argument(
         "-r",
-        "--revert",
+        "--reverse",
         action="store_true",
-        help="Revert the pages of second input file",
+        help="Reverse the page order of second input file",
     )
 
     # parse arguments from command line
@@ -241,6 +286,10 @@ def main():
         from pdftools.pdftools import pdf_rotate
 
         pdf_rotate(ARGS.src, ARGS.degrees, ARGS.counter_clockwise, ARGS.pages, ARGS.output, ARGS.force)
+    elif ARGS.command == "crop":
+        from pdftools.pdftools import pdf_crop
+
+        pdf_crop(ARGS.src, ARGS.left, ARGS.bottom, ARGS.right, ARGS.top, ARGS.pages, ARGS.output, ARGS.force)
     elif ARGS.command == "split":
         from pdftools.pdftools import pdf_split
 
@@ -248,4 +297,4 @@ def main():
     elif ARGS.command == "zip":
         from pdftools.pdftools import pdf_zip
 
-        pdf_zip(ARGS.src1, ARGS.src2, ARGS.output, ARGS.delete, ARGS.revert)
+        pdf_zip(ARGS.src1, ARGS.src2, ARGS.output, ARGS.delete, ARGS.reverse)
