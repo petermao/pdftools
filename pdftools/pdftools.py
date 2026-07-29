@@ -161,11 +161,16 @@ def pdf_crop(
     :param pages: list of page numbers to crop, if None all pages will be
         cropped
     :param force: skip overwrite prompts if true
-    :raises ValueError: if bounding box is invalid
+    :raises ValueError: if crop values are negative or too large
     """
+    # Validate crop values are non-negative
+    if left < 0 or bottom < 0 or right < 0 or top < 0:
+        raise ValueError("Crop values must be non-negative")
 
-    # if degrees % 90 != 0:
-    #     raise ValueError("degrees must be a multiple of 90")
+    # Check if input file exists
+    if not os.path.isfile(input):
+        print(f"Error: Input file '{input}' does not exist.")
+        return
 
     # Confirm an explicit-output overwrite up front. The in-place case is
     # confirmed after the input is read, below.
@@ -190,8 +195,23 @@ def pdf_crop(
         for i, page in enumerate(reader.pages):
             writer.add_page(page)
             if pages is None or i in pages:
-                ## do the crop here
                 this = writer.pages[i]
+
+                # Validate that crop doesn't exceed page dimensions
+                page_width = this.mediabox.width
+                page_height = this.mediabox.height
+
+                if left + right >= page_width:
+                    raise ValueError(
+                        f"Crop values too large: left ({left}) + right ({right}) "
+                        f">= page width ({page_width})"
+                    )
+                if bottom + top >= page_height:
+                    raise ValueError(
+                        f"Crop values too large: bottom ({bottom}) + top ({top}) "
+                        f">= page height ({page_height})"
+                    )
+
                 this.cropbox.left   = this.mediabox.left   + left
                 this.cropbox.bottom = this.mediabox.bottom + bottom
                 this.cropbox.right  = this.mediabox.right  - right
