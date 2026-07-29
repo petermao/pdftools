@@ -208,12 +208,12 @@ def main():
     parser_zip.add_argument(
         "-d", "--delete", action="store_true", help="Delete source files after merge"
     )
-    # revert
+    # reverse
     parser_zip.add_argument(
         "-r",
-        "--revert",
+        "--reverse",
         action="store_true",
-        help="Revert the pages of second input file",
+        help="Reverse the page order of second input file",
     )
 
     # parse arguments from command line
@@ -248,4 +248,4 @@ def main():
     elif ARGS.command == "zip":
         from pdftools.pdftools import pdf_zip
 
-        pdf_zip(ARGS.src1, ARGS.src2, ARGS.output, ARGS.delete, ARGS.revert)
+        pdf_zip(ARGS.src1, ARGS.src2, ARGS.output, ARGS.delete, ARGS.reverse)

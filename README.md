@@ -244,7 +244,7 @@ positional arguments:
   output        Name of the output file
 
 optional arguments:
-  -h, --help    show this help message and exit
-  -d, --delete  Delete source files after merge (default: False)
-  -r, --revert  Revert the pages of second input file (default: False)
+  -h, --help     show this help message and exit
+  -d, --delete   Delete source files after merge (default: False)
+  -r, --reverse  Reverse the pages of second input file (default: False)
 ```
