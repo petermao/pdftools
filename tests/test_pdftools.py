@@ -789,3 +789,149 @@ def test_crop_missing_input(tmp_path):
     out = str(tmp_path / "out.pdf")
     pdftools.pdf_crop(missing, left=10, output=out)
     assert not os.path.exists(out)
+
+
+# Label tests
+# --------------------------------------------
+
+def test_label_decimal_from_start(tmp_path):
+    src = make_pdf(tmp_path / "src.pdf", 5)
+    out = str(tmp_path / "out.pdf")
+    pdftools.pdf_label(src, start_page=1, style="decimal", output=out)
+    labels = list(PdfReader(out).page_labels)
+    assert labels == ["1", "2", "3", "4", "5"]
+
+
+def test_label_roman(tmp_path):
+    src = make_pdf(tmp_path / "src.pdf", 3)
+    out = str(tmp_path / "out.pdf")
+    pdftools.pdf_label(src, start_page=1, style="roman", output=out)
+    labels = list(PdfReader(out).page_labels)
+    assert labels == ["i", "ii", "iii"]
+
+
+def test_label_roman_upper(tmp_path):
+    src = make_pdf(tmp_path / "src.pdf", 3)
+    out = str(tmp_path / "out.pdf")
+    pdftools.pdf_label(src, start_page=1, style="ROMAN", output=out)
+    labels = list(PdfReader(out).page_labels)
+    assert labels == ["I", "II", "III"]
+
+
+def test_label_letters(tmp_path):
+    src = make_pdf(tmp_path / "src.pdf", 3)
+    out = str(tmp_path / "out.pdf")
+    pdftools.pdf_label(src, start_page=1, style="letters", output=out)
+    labels = list(PdfReader(out).page_labels)
+    assert labels == ["a", "b", "c"]
+
+
+def test_label_prefix_only(tmp_path):
+    src = make_pdf(tmp_path / "src.pdf", 3)
+    out = str(tmp_path / "out.pdf")
+    pdftools.pdf_label(src, start_page=1, prefix="Cover-", output=out)
+    labels = list(PdfReader(out).page_labels)
+    assert labels == ["Cover-", "Cover-", "Cover-"]
+
+
+def test_label_start_number(tmp_path):
+    src = make_pdf(tmp_path / "src.pdf", 3)
+    out = str(tmp_path / "out.pdf")
+    pdftools.pdf_label(src, start_page=1, style="decimal", start=5, output=out)
+    labels = list(PdfReader(out).page_labels)
+    assert labels == ["5", "6", "7"]
+
+
+def test_label_with_prefix_and_style(tmp_path):
+    src = make_pdf(tmp_path / "src.pdf", 3)
+    out = str(tmp_path / "out.pdf")
+    pdftools.pdf_label(src, start_page=1, style="decimal", prefix="A-", output=out)
+    labels = list(PdfReader(out).page_labels)
+    assert labels == ["A-1", "A-2", "A-3"]
+
+
+def test_label_two_sections_compose(tmp_path, monkeypatch):
+    # Run twice in-place: roman from page 1, then decimal from page 3
+    # Earlier range should be preserved
+    src = make_pdf(tmp_path / "src.pdf", 5)
+    no_prompt(monkeypatch)
+    pdftools.pdf_label(src, start_page=1, style="roman", force=True)
+    pdftools.pdf_label(src, start_page=3, style="decimal", force=True)
+    labels = list(PdfReader(src).page_labels)
+    assert labels == ["i", "ii", "1", "2", "3"]
+
+
+def test_label_three_sections(tmp_path, monkeypatch):
+    # Three sections: roman, decimal with prefix, letters
+    src = make_pdf(tmp_path / "src.pdf", 6)
+    no_prompt(monkeypatch)
+    pdftools.pdf_label(src, start_page=1, style="roman", force=True)
+    pdftools.pdf_label(src, start_page=3, style="decimal", prefix="B-", force=True)
+    pdftools.pdf_label(src, start_page=5, style="LETTERS", force=True)
+    labels = list(PdfReader(src).page_labels)
+    assert labels == ["i", "ii", "B-1", "B-2", "A", "B"]
+
+
+def test_label_requires_style_or_prefix(tmp_path):
+    src = make_pdf(tmp_path / "src.pdf", 3)
+    out = str(tmp_path / "out.pdf")
+    with pytest.raises(ValueError, match="At least one of 'style' or 'prefix'"):
+        pdftools.pdf_label(src, start_page=1, output=out)
+
+
+def test_label_invalid_style_raises(tmp_path):
+    src = make_pdf(tmp_path / "src.pdf", 3)
+    out = str(tmp_path / "out.pdf")
+    with pytest.raises(ValueError, match="Invalid style"):
+        pdftools.pdf_label(src, start_page=1, style="invalid", output=out)
+
+
+def test_label_output_aliases_input(tmp_path, monkeypatch):
+    src = make_pdf(tmp_path / "src.pdf", 3)
+    accept(monkeypatch)
+    pdftools.pdf_label(src, start_page=1, style="decimal", output=src)
+    labels = list(PdfReader(src).page_labels)
+    assert labels == ["1", "2", "3"]
+
+
+def test_label_force_inplace(tmp_path, monkeypatch):
+    src = make_pdf(tmp_path / "src.pdf", 3)
+    no_prompt(monkeypatch)
+    pdftools.pdf_label(src, start_page=1, style="decimal", force=True)
+    labels = list(PdfReader(src).page_labels)
+    assert labels == ["1", "2", "3"]
+
+
+def test_label_overwrite_decline(tmp_path, monkeypatch):
+    src = make_pdf(tmp_path / "src.pdf", 3)
+    out = make_pdf(tmp_path / "out.pdf", 1)
+    decline(monkeypatch)
+    pdftools.pdf_label(src, start_page=1, style="decimal", output=out)
+    assert page_count(out) == 1  # unchanged
+
+
+def test_label_missing_input(tmp_path):
+    missing = str(tmp_path / "nope.pdf")
+    out = str(tmp_path / "out.pdf")
+    pdftools.pdf_label(missing, start_page=1, style="decimal", output=out)
+    assert not os.path.exists(out)
+
+
+def test_label_start_page_beyond_end_clamps(tmp_path):
+    # start_page beyond document length should clamp to last page
+    src = make_pdf(tmp_path / "src.pdf", 3)
+    out = str(tmp_path / "out.pdf")
+    pdftools.pdf_label(src, start_page=99, style="decimal", start=10, output=out)
+    labels = list(PdfReader(out).page_labels)
+    # Only the last page gets labeled as "10"
+    assert labels[-1] == "10"
+
+
+def test_label_start_page_middle(tmp_path):
+    # Label only from page 2 onward
+    src = make_pdf(tmp_path / "src.pdf", 4)
+    out = str(tmp_path / "out.pdf")
+    pdftools.pdf_label(src, start_page=2, style="decimal", start=1, output=out)
+    labels = list(PdfReader(out).page_labels)
+    # First page gets default label "1", pages 2-4 get our labels
+    assert labels == ["1", "1", "2", "3"]

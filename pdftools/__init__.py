@@ -16,6 +16,7 @@ from .pdftools import (
     pdf_merge,
     pdf_rotate,
     pdf_crop,
+    pdf_label,
     pdf_split,
     pdf_zip,
     pdf_remove,

@@ -22,6 +22,7 @@ On OSX, I had to go into `~/Library/Python/<python-version>/lib/python/site-pack
 * split PDF files in multiple documents
 * copy specific pages in a new document
 * merge or zip PDF files into one document
+* set page labels (roman/decimal/letter numbering, custom prefixes)
 
 ## Usage
 
@@ -73,6 +74,8 @@ Sub-commands:
     merge        Merge the pages of multiple input files into one output file
     remove       Remove pages from a PDF file
     rotate       Rotate the pages of a PDF files by 90 degrees
+    crop         Crop the pages of a PDF file by pixels wrt mediabox
+    label        Set page labels (numbering style) for a PDF file
     split        Split a PDF file into multiple documents
     zip          Python-like zipping (interleaving) the pages of two documents
                  in one output file
@@ -216,6 +219,63 @@ file names that follow them. If you place such an option before a positional
 argument like `src` or `dest`, separate them with `--`, for example: pdftools
 add -p 1-3 -- dest.pdf src.pdf
 ```
+
+### Label
+
+Set page labels (the human-facing page identifiers shown in PDF viewers) for a range of pages. 
+The label range starts at `--start-page` and continues to the end of the document.
+Run the command multiple times to create different sections (e.g., roman numerals for front matter, 
+decimal for body); earlier label ranges are preserved.
+
+```
+usage: pdftools label [-h] [-s START_PAGE]
+                      [--style {decimal,roman,roman-lower,ROMAN,roman-upper,
+                                letters,letters-lower,LETTERS,letters-upper}]
+                      [--prefix PREFIX] [-n NUMBER] [-o OUTPUT] [-f]
+                      src
+
+positional arguments:
+  src                   Source PDF file
+
+optional arguments:
+  -h, --help            show this help message and exit
+  -s, --start-page START_PAGE
+                        First page of the labeled section (1-indexed)
+                        (default: 1)
+  --style {decimal,roman,roman-lower,ROMAN,roman-upper,letters,letters-lower,LETTERS,letters-upper}
+                        Numbering style for page labels (default: None)
+  --prefix PREFIX       String prefix for labels (e.g., 'A-' or 'Chapter ')
+                        (default: None)
+  -n, --number NUMBER   Numeric value of the first label in the range
+                        (default: 1)
+  -o OUTPUT, --output OUTPUT
+                        Output filename. If None, the source file will be
+                        overwritten (default: None)
+  -f, --force           Caution!! Answers "Yes" to all overwrite queries.
+                        (default: False)
+```
+
+**Examples:**
+
+Create a document with roman numeral front matter (pages 1-2) and decimal body (pages 3 onward):
+
+```bash
+# First, label pages 1-2 as roman numerals (i, ii)
+pdftools label document.pdf --style roman -f
+
+# Then, label from page 3 onward as decimal starting at 1
+pdftools label document.pdf -s 3 --style decimal -f
+```
+
+The result will show page labels: `i, ii, 1, 2, 3, ...`
+
+Add a prefix to labels:
+
+```bash
+pdftools label document.pdf -s 5 --style decimal --prefix "A-" -f
+```
+
+This labels pages 5 onward as: `A-1, A-2, A-3, ...`
 
 ### Split
 
