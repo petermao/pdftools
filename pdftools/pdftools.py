@@ -269,7 +269,7 @@ def pdf_zip(
     input2: str,
     output: str,
     delete: bool = False,
-    revert: bool = False,
+    reverse: bool = False,
 ):
     """
     Zip pages of input1 and input2 in one output file. Useful for putting
@@ -299,7 +299,7 @@ def pdf_zip(
         writer = PdfWriter()
         pages1 = [page for page in r1.pages]
         pages2 = [page for page in r2.pages]
-        if not revert:
+        if not reverse:
             for p1, p2 in zip(pages1, pages2):
                 writer.add_page(p1)
                 writer.add_page(p2)
