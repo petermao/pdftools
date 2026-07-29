@@ -146,39 +146,6 @@ def pdf_rotate(
     _move_into_place(tmp, target)
 
 
-def pdf_copy(input: str, output: str, pages: list[int], force=False):
-    """
-    Copy pages from the input file in a new output file.
-    :param input: name of the input pdf file
-    :param output: name of the output pdf file
-    :param pages: list containing the page numbers to copy in the new file
-
-    """
-    if not os.path.isfile(input):
-        print("Error. The file '%s' does not exist." % input)
-        return
-
-    if os.path.isfile(output) and not force and not overwrite_dlg(output):
-        return
-
-    # Build the output while the input is still open (pypdf reads pages
-    # lazily), writing to a temp file. Moving it onto `output` after the input
-    # closes is safe even when `output` aliases the input (copy -o in in).
-    with open(input, "rb") as inputfile:
-        reader = PdfReader(inputfile)
-        writer = PdfWriter()
-        if pages is None:
-            pages = range(len(reader.pages))
-        else:
-            pages = parse_rangearg(pages, len(reader.pages))
-        for pagenr in sorted(pages):
-            page = reader.pages[pagenr]
-            writer.add_page(page)
-        tmp = _write_tempfile(writer)
-
-    _move_into_place(tmp, output)
-
-
 def pdf_split(
     input: str, output: str, stepsize: int = 1, sequence: list[int] = None
 ):
@@ -295,67 +262,6 @@ def pdf_zip(
                 os.remove(filename)
 
 
-def pdf_insert(
-    dest: str,
-    source: str,
-    pages: list[str] = None,
-    index: int = None,
-    output: str = None,
-):
-    """
-    Insert pages from one file into another.
-    :param dest: Destination file
-    :param source: Source file
-    :param pages: list of page numbers to insert
-    :param index: index in destination file where to insert the pages
-    :param output: output file
-
-    """
-    if output is not None and os.path.isfile(output) and not overwrite_dlg(output):
-        return
-
-    writer = PdfWriter()
-    with open(dest, "rb") as destfile, open(source, "rb") as srcfile:
-        # read pages from destination file
-        destreader = PdfReader(destfile)
-        for page in destreader.pages:
-            writer.add_page(page)
-
-        # read pages from source file
-        srcreader = PdfReader(srcfile)
-
-        # if no page numbers are given insert all pages
-        if index is not None:
-            index = limit(index - 1, 0, len(destreader.pages))
-        if pages is None:
-            for i, page in enumerate(srcreader.pages):
-                if index is None:
-                    writer.add_page(page)
-                else:
-                    writer.insert_page(page, index + i)
-        else:
-            pages = parse_rangearg(pages, len(srcreader.pages))
-            for i, pagenr in enumerate(pages):
-                page = srcreader.pages[pagenr]
-                if index is None:
-                    writer.add_page(page)
-                else:
-                    writer.insert_page(page, index + i)
-
-        # Confirm the in-place overwrite while the files are still open so a
-        # declined prompt leaves the destination untouched.
-        if output is None and not overwrite_dlg(dest):
-            return
-
-        # Write while the source readers' files are still open (pypdf reads
-        # their page contents lazily here).
-        tmp = _write_tempfile(writer)
-
-    # Inputs are now closed; moving onto the target is safe even when the
-    # target is `dest` or `source` itself.
-    _move_into_place(tmp, output if output is not None else dest)
-
-
 def pdf_remove(source: str, pages: list[str], output: str = None, force=False):
     """
     Remove pages from a PDF source file.
@@ -393,20 +299,39 @@ def pdf_remove(source: str, pages: list[str], output: str = None, force=False):
     _move_into_place(tmp, target)
 
 
-def pdf_add(dest: str, source: str, pages: list[str], output: str):
+def pdf_add(
+    source: str,
+    dest: str,
+    pages: list[str] = None,
+    index: int = None,
+    output: str = None,
+    force: bool = False,
+):
     """
-    Add pages from a source pdf file to an output file. If the output
-    file does not exist a new file will be created.
-    :param source: source pdf file
-    :param dest: destination pdf file
-    :param pages: list of page numbers or range expressions
-    :param output: output pdf file
+    Add pages from source PDF to destination PDF.
 
+    If dest doesn't exist, it will be created (copy mode). Pages from source
+    can be inserted at any position or appended to the end. The result is
+    written to `output` if specified, otherwise dest is overwritten in-place.
+
+    :param source: Source PDF file
+    :param dest: Destination PDF file (created if it doesn't exist)
+    :param pages: Page numbers or range expressions from source (default: all pages)
+    :param index: 1-indexed position in dest to insert pages (default: end/append)
+    :param output: Output file (default: overwrite dest in-place)
+    :param force: Skip all overwrite confirmation prompts
     """
-    # Confirm an explicit-output overwrite up front. The in-place case
-    # (output is None) is confirmed further down, after the inputs are read.
-    if output is not None and os.path.isfile(output):
-        if not overwrite_dlg(output):
+    # Check if source exists
+    if not os.path.isfile(source):
+        print(f"Error: Source file '{source}' does not exist.")
+        return
+
+    dest_exists = os.path.isfile(dest)
+    target = output if output is not None else dest
+
+    # Confirm overwrite if target exists (unless force)
+    if not force and os.path.isfile(target):
+        if not overwrite_dlg(target):
             return
 
     writer = PdfWriter()
@@ -417,36 +342,61 @@ def pdf_add(dest: str, source: str, pages: list[str], output: str):
     #     write() time, so the input files must still be open while we write.
     #   * opening the target for writing truncates it, which would destroy a
     #     source/dest file the readers still depend on when `output` aliases
-    #     one of them (e.g. add -o dest.pdf dest.pdf src.pdf).
-    # So: write the temp file with the inputs still open, then close the inputs
-    # and move the finished temp file onto the target.
-    with open(dest, "rb") as destfile, open(source, "rb") as srcfile:
-        # read pages from destination file
-        destreader = PdfReader(destfile)
-        for page in destreader.pages:
-            writer.add_page(page)
+    #     one of them (e.g. add src.pdf src.pdf -o src.pdf).
 
-        # read pages from source file
+    # Open both source and dest (if it exists) and keep them open during write
+    files_to_open = [source]
+    if dest_exists:
+        files_to_open.append(dest)
+
+    # Open all input files
+    opened_files = [open(f, "rb") for f in files_to_open]
+    try:
+        srcfile = opened_files[0]
         srcreader = PdfReader(srcfile)
 
-        # if no page numbers are given add all pages from source
-        if pages is None:
-            for page in srcreader.pages:
+        # If dest exists, read it as the base
+        if dest_exists:
+            destfile = opened_files[1]
+            destreader = PdfReader(destfile)
+            # Add all pages from dest first
+            for page in destreader.pages:
                 writer.add_page(page)
+            dest_page_count = len(destreader.pages)
         else:
-            pages = parse_rangearg(pages, len(srcreader.pages))
-            for pagenr in pages:
+            dest_page_count = 0
+
+        # Parse which pages to take from source
+        if pages is None:
+            src_pages = range(len(srcreader.pages))
+        else:
+            src_pages = parse_rangearg(pages, len(srcreader.pages))
+
+        # Determine insert position
+        if index is None:
+            # Append at end
+            insert_pos = None
+        else:
+            # Clamp index to valid range: 1 to (dest_page_count + 1)
+            # index=1 means "insert at beginning", index=N+1 means "append at end"
+            insert_pos = limit(index - 1, 0, dest_page_count)
+
+        # Add/insert pages from source
+        if insert_pos is None:
+            # Append mode: just add to end
+            for pagenr in src_pages:
                 writer.add_page(srcreader.pages[pagenr])
+        else:
+            # Insert mode: use insert_page at specified position
+            for i, pagenr in enumerate(src_pages):
+                writer.insert_page(srcreader.pages[pagenr], insert_pos + i)
 
-        # Confirm the in-place overwrite while the files are still open so a
-        # declined prompt leaves the destination untouched.
-        if output is None and not overwrite_dlg(dest):
-            return
-
-        # Write while the source readers' files are still open (pypdf reads
-        # their page contents lazily here).
+        # Write while the readers' files are still open (pypdf reads lazily)
         tmp = _write_tempfile(writer)
+    finally:
+        # Close all opened files
+        for f in opened_files:
+            f.close()
 
-    # Inputs are now closed; moving onto the target is safe even when the
-    # target is `dest` or `source` itself.
-    _move_into_place(tmp, output if output is not None else dest)
+    # Inputs are now closed; moving onto the target is safe
+    _move_into_place(tmp, target)

@@ -33,96 +33,39 @@ def main():
     # --------------------------------------------
     parser_add = SUBPARSERS.add_parser(
         "add",
-        help="Add pages from a source file to an output PDF file",
-        description="Add pages from a source file to an output PDF file",
+        help="Add pages from a source file to a destination PDF file",
+        description="Add pages from source to dest. If dest doesn't exist, creates it. "
+                    "If -i not specified, appends to end. If -o not specified, overwrites dest.",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
         epilog=SEPARATOR_EPILOG,
     )
-    parser_add.add_argument("dest", type=str, help="Destination PDF file")
-    parser_add.add_argument("src", type=str, default=None, help="PDF source file")
+    parser_add.add_argument("src", type=str, help="Source PDF file")
+    parser_add.add_argument("dest", type=str, help="Destination PDF file (created if it doesn't exist)")
     parser_add.add_argument(
         "-p",
         "--pages",
         nargs="+",
-        help="list of pages to add to the output. Examples: 5; 1-9; 1-; -9",
+        help="Pages from source to add. Examples: 5; 1-9; 1-; -9 (default: all pages)",
     )
-    # output
     parser_add.add_argument(
-        "-o",
-        "--output",
-        type=str,
-        default=None,
-        help="Name of the output file. If None, the `dest` file will be overwritten",
-    )
-
-    # Copy
-    # --------------------------------------------
-    parser_copy = SUBPARSERS.add_parser(
-        "copy",
-        help="Copy specific pages of a PDF file in a new file",
-        description="Copy specific pages of a PDF file in a new file",
-        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
-        epilog=SEPARATOR_EPILOG,
-    )
-    parser_copy.add_argument(
-        "src", type=str, default=None, help="Source PDF containing pages to copy"
-    )
-    parser_copy.add_argument(
-        "-f", "--force",
-        action="store_true",
-        help='Caution!! Answers "Yes" to all overwrite queries.')
-    parser_copy.add_argument(
-        "-p",
-        "--pages",
-        dest="pages",
-        type=str,
-        nargs="+",
-        default=None,
-        help="list of pages to copy in the new file. "
-        "Examples: \n"
-        '"5 8 10": Pages 5, 8, 10; '
-        '"1-9":    Pages 1 to 9; '
-        '"5-":     Pages from 5 to last page; '
-        '"-9":     Pages from beginning to 9',
-    )
-    parser_copy.add_argument(
-        "-o",
-        "--output",
-        type=str,
-        default=None,
-        help="Name of the output file. If None, the `dest` file will be overwritten",
-    )
-
-    # Insert
-    # --------------------------------------------
-    parser_insert = SUBPARSERS.add_parser(
-        "insert",
-        help="Insert pages of one file into another",
-        description="Insert pages of one file into another",
-        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
-        epilog=SEPARATOR_EPILOG,
-    )
-    parser_insert.add_argument("dest", type=str, help="Destination PDF file")
-    parser_insert.add_argument("src", type=str, help="Source PDF file")
-    parser_insert.add_argument(
-        "-p",
-        "--pages",
-        nargs="+",
-        help="List of page numbers (start with 1) which will be inserted. If None, all pages will be inserted (default). Examples: 5; 1-9; 1-; -9",
-    )
-    parser_insert.add_argument(
         "-i",
         "--index",
         type=int,
         default=None,
-        help="Page number (1-indexed) of destination file where the pages will be inserted. If None they will be added at the end of the file",
+        help="1-indexed position in dest to insert pages (default: end)",
     )
-    parser_insert.add_argument(
+    parser_add.add_argument(
         "-o",
         "--output",
         type=str,
         default=None,
-        help="Name of the output file. If None, the `dest` file will be overwritten",
+        help="Output file (default: overwrite dest in-place)",
+    )
+    parser_add.add_argument(
+        "-f",
+        "--force",
+        action="store_true",
+        help="Skip all overwrite prompts",
     )
 
     # Merge
@@ -285,15 +228,7 @@ def main():
     if ARGS.command == "add":
         from pdftools.pdftools import pdf_add
 
-        pdf_add(ARGS.dest, ARGS.src, ARGS.pages, ARGS.output)
-    elif ARGS.command == "copy":
-        from pdftools.pdftools import pdf_copy
-
-        pdf_copy(ARGS.src, ARGS.output, ARGS.pages, ARGS.force)
-    elif ARGS.command == "insert":
-        from pdftools.pdftools import pdf_insert
-
-        pdf_insert(ARGS.dest, ARGS.src, ARGS.pages, ARGS.index, ARGS.output)
+        pdf_add(ARGS.src, ARGS.dest, ARGS.pages, ARGS.index, ARGS.output, ARGS.force)
     elif ARGS.command == "merge":
         from pdftools.pdftools import pdf_merge
 
