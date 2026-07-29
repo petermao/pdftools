@@ -183,6 +183,40 @@ argument like `src` or `dest`, separate them with `--`, for example: pdftools
 add -p 1-3 -- dest.pdf src.pdf
 ```
 
+### Crop
+
+```
+usage: pdftools crop [-h] [-l pix] [-b pix] [-r pix] [-t pix] [-p PAGES [PAGES ...]]
+                     [-o OUTPUT]
+                     src
+
+Crop the pages of a PDF file by pixels from edges (left, bottom, right, top)
+
+positional arguments:
+  src                   Source file
+
+optional arguments:
+  -h, --help            show this help message and exit
+
+  -l, --left            For each side, crop the given number of pixels INSIDE
+  -r, --right           the mediabox.  This tool only affects the cropbox, so
+  -b, --bottom          using the default values (all 0) sets the PDF back to
+  -t, --top             its original dimensions.
+
+  -p PAGES [PAGES ...], --pages PAGES [PAGES ...]
+                        List of page numbers which will be rotated. If None,
+                        all pages will be rotated. Examples: 5; 1-9; 1-; -9
+                        (default: None)
+  -o OUTPUT, --output OUTPUT
+                        Output filename. If None, the source file will be
+                        overwritten (default: None)
+
+note: options that take a list of values (e.g. -p/--pages) will consume any
+file names that follow them. If you place such an option before a positional
+argument like `src` or `dest`, separate them with `--`, for example: pdftools
+add -p 1-3 -- dest.pdf src.pdf
+```
+
 ### Split
 
 ```
